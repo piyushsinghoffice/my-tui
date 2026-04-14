@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "tsx app.jsx",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "postinstall": "patch-package"
   },
   "keywords": [],
   "author": "",
@@ -15,6 +16,7 @@
     "react": "^19.2.5"
   },
   "devDependencies": {
+    "patch-package": "^8.0.1",
     "tsx": "^4.21.0"
   }
 }
