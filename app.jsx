@@ -85,12 +85,19 @@ function App() {
 let instance = null;
 let resizeTimer = null;
 
-// The alternate screen buffer is a fixed 2D cell grid — when the window
-// shrinks, content clips from the right instead of reflowing downward.
-// This is how vim/htop/etc. achieve the "cut off" resize behaviour.
-// Switching back on exit restores the normal shell with its scroll history.
-function enterAltScreen() { process.stdout.write('\x1b[?1049h'); }
-function leaveAltScreen() { process.stdout.write('\x1b[?1049l'); }
+// Alt screen: isolated buffer, no interaction with shell scroll history.
+// No-wrap (?7l): when the window is narrower than the rendered content,
+// lines stay on one row and the terminal shows a native horizontal scrollbar
+// (same behaviour as an image wider than its container) instead of reflowing
+// text downward. Re-enable wrap on exit so the shell is left in a sane state.
+function enterAltScreen() {
+  process.stdout.write('\x1b[?1049h'); // enter alt screen
+  process.stdout.write('\x1b[?7l');    // disable line wrap
+}
+function leaveAltScreen() {
+  process.stdout.write('\x1b[?7h');    // re-enable line wrap
+  process.stdout.write('\x1b[?1049l'); // leave alt screen
+}
 
 function clearScreen() {
   if (process.platform === 'win32') {
