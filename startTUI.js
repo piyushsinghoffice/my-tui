@@ -42,8 +42,19 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   }
 
   function mount() {
-    clearAll();
     instance = render(React.createElement(App));
+  }
+
+  function remount() {
+    // Zero out Ink's line counter BEFORE unmounting so its log.clear()
+    // call inside unmount() erases 0 lines (a no-op). Without this,
+    // log.clear() calls eraseLines(lastOutputHeight) which moves the cursor
+    // up by a potentially wrong amount and corrupts the buffer before
+    // clearAll() has a chance to run.
+    if (instance?.ink) instance.ink.lastOutputHeight = 0;
+    clearAll();
+    instance?.unmount();
+    mount();
   }
 
   function exit() {
@@ -76,11 +87,11 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       lastCols = newCols;
-      instance?.unmount();
-      mount();
+      remount();
     }, debounceMs);
   });
 
   disableLineWrap();
+  clearAll();
   mount();
 }
