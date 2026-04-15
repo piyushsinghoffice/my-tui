@@ -1,38 +1,16 @@
 import React from 'react';
 import { render } from 'ink';
-import { execSync } from 'child_process';
-
-function clearScreen() {
-  if (process.platform === 'win32') {
-    try {
-      execSync('cls', { stdio: 'inherit' });
-    } catch {
-      process.stdout.write('\x1b[2J\x1b[H');
-    }
-  } else {
-    process.stdout.write('\x1b[2J\x1b[H');
-  }
-}
-
-function enterAltScreen() {
-  process.stdout.write('\x1b[?1049h'); // enter alt screen
-  process.stdout.write('\x1b[?7l');    // disable line wrap → overflow clips/scrolls
-}
-
-function leaveAltScreen() {
-  process.stdout.write('\x1b[?7h');    // re-enable line wrap
-  process.stdout.write('\x1b[?1049l'); // leave alt screen
-}
 
 /**
- * Mounts a TUI app with proper resize handling:
- *   - Renders into the alternate screen buffer so content doesn't mix with
- *     shell history and doesn't reflow on resize.
- *   - Disables line wrap so narrowing the window shows a horizontal scrollbar
- *     instead of folding content onto new lines.
- *   - Debounces resize: Ink is left untouched mid-drag (layout stays frozen at
- *     mount-time size), then unmounted + remounted clean after 150 ms of quiet.
- *   - Restores the main screen on exit so the shell is left in a sane state.
+ * Mounts a TUI app in the primary screen buffer so terminal scrollback works.
+ *
+ * Resize behaviour matches Claude Code's approach:
+ *   - Layout stays frozen mid-drag (Ink's resized() is already patched to no-op)
+ *   - After debounceMs of quiet, Ink is unmounted and remounted at the new size
+ *   - Old renders remain in scrollback — scroll up to see previous output
+ *
+ * Trade-off vs the alternate-screen approach: resize artifacts are visible
+ * mid-drag (content reflows), but the terminal scrollbar works normally.
  *
  * @param {React.ComponentType} App - Root component to render.
  * @param {object} [options]
@@ -43,16 +21,14 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   let resizeTimer = null;
 
   function mount() {
-    clearScreen();
     instance = render(React.createElement(App));
   }
 
   function exit() {
-    leaveAltScreen();
+    instance?.unmount();
     process.exit(0);
   }
 
-  process.on('exit', leaveAltScreen);
   process.on('SIGINT', exit);
   process.on('SIGTERM', exit);
 
@@ -64,6 +40,5 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
     }, debounceMs);
   });
 
-  enterAltScreen();
   mount();
 }
