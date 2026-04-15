@@ -20,15 +20,22 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   let instance = null;
   let resizeTimer = null;
 
+  // Disable line wrap so content clips horizontally during resize
+  // instead of folding onto new lines. Re-enable on exit so the
+  // shell is left in a sane state.
+  process.stdout.write('\x1b[?7l');
+
   function mount() {
     instance = render(React.createElement(App));
   }
 
   function exit() {
+    process.stdout.write('\x1b[?7h'); // re-enable line wrap
     instance?.unmount();
     process.exit(0);
   }
 
+  process.on('exit', () => process.stdout.write('\x1b[?7h'));
   process.on('SIGINT', exit);
   process.on('SIGTERM', exit);
 
