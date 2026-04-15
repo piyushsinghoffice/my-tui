@@ -61,6 +61,7 @@ function SizeDebug() {
 
 function App() {
   const { exit } = useApp();
+  const { rows } = useSize();
   const [resetKey, setReset] = useState(0);
   const [selected, setSelected] = useState(null);
   const [submitted, setSubmitted] = useState(null);
@@ -69,6 +70,9 @@ function App() {
     if (input === "q" || (key.ctrl && input === "c")) exit();
     if (input === "r") setReset(k => k + 1);
   });
+
+  // Fixed chrome: header(3) + banner(8) + footer(3) + margins(2) = 16
+  const scrollHeight = Math.max(4, rows - 16);
 
   return (
     <ResponsiveLayout>
@@ -83,8 +87,8 @@ function App() {
         borderColor="cyan"
       />
 
-      {/* Main content: left panel + right scroll — fixed sizes, clips when terminal is too small */}
-      <Box gap={1}>
+      {/* Main content: left panel + right scroll */}
+      <Box flexGrow={1} gap={1}>
 
         {/* Left column */}
         <Box flexDirection="column" gap={1} flexShrink={0}>
@@ -113,12 +117,12 @@ function App() {
 
         </Box>
 
-        {/* Right column — explicit height, never grows/shrinks with siblings */}
-        <Box flexDirection="column" width={80}>
+        {/* Right column — ScrollView */}
+        <Box flexDirection="column" flexGrow={1}>
           <Text bold color="#888888"> Logs <Text dimColor>↑↓ scroll</Text></Text>
           <ScrollView
             items={LOG_LINES}
-            height={20}
+            height={scrollHeight}
             borderStyle="round"
             borderColor="#444444"
           >

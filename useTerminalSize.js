@@ -32,8 +32,6 @@ export function useTerminalSize(debounceMs = 150) {
     let timer = null;
 
     const onResize = () => {
-      // Only react to width changes — height is never a layout input.
-      if (stdout.columns === size.columns) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
         setSize({ columns: stdout.columns, rows: stdout.rows });
