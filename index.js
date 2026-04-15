@@ -8,3 +8,4 @@ export {
 
 export { useTerminalSize } from './useTerminalSize.js';
 export { startTUI } from './startTUI.js';
+export { Select, MultiSelect } from './Select.jsx';

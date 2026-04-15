@@ -1,6 +1,6 @@
 {
-  "name": "@piyush/ink-responsive",
-  "version": "0.1.0",
+  "name": "@piyush333/ink-responsive",
+  "version": "0.1.1",
   "type": "module",
   "description": "Responsive layout components and resize orchestration for Ink TUI apps",
   "main": "index.js",
@@ -12,6 +12,7 @@
     "ResponsiveLayout.jsx",
     "useTerminalSize.js",
     "startTUI.js",
+    "Select.jsx",
     "patches/"
   ],
   "scripts": {
@@ -19,8 +20,14 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "postinstall": "patch-package"
   },
-  "keywords": ["ink", "tui", "terminal", "responsive", "layout"],
-  "author": "",
+  "keywords": [
+    "ink",
+    "tui",
+    "terminal",
+    "responsive",
+    "layout"
+  ],
+  "author": "Piyush",
   "license": "ISC",
   "peerDependencies": {
     "ink": ">=6",

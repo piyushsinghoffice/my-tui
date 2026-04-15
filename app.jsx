@@ -1,57 +1,83 @@
 #!/usr/bin/env node
-import React from 'react';
-import { Box, Text, useInput, useApp } from 'ink';
+import React, { useState } from "react";
+import { Box, Text, useInput, useApp } from "ink";
 import {
   ResponsiveLayout,
   Header,
   TwoColumnLayout,
-  ResponsiveText,
   useSize,
+  Select,
+  MultiSelect,
   startTUI,
-} from './index.js';
+} from "./index.js";
 
-function SizeDebug() {
-  const { columns, rows } = useSize();
-  return (
-    <Box>
-      <Text dimColor>Terminal: {columns}×{rows}</Text>
-    </Box>
-  );
-}
+const FRUITS = [
+  { label: 'Apple',      value: 'apple'      },
+  { label: 'Banana',     value: 'banana'     },
+  { label: 'Cherry',     value: 'cherry'     },
+  { label: 'Durian',     value: 'durian'     },
+  { label: 'Elderberry', value: 'elderberry' },
+];
 
 function Sidebar() {
+  const [selected, setSelected] = useState(null);
+
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1} flexGrow={1}>
-      <Text bold color="yellow">Navigation</Text>
-      <Text>› Dashboard</Text>
-      <Text>  Reports</Text>
-      <Text>  Settings</Text>
+      <Text bold color="yellow">Pick one fruit</Text>
+      <Box marginTop={1}>
+        <Select
+          options={FRUITS}
+          onSelect={option => setSelected(option)}
+        />
+      </Box>
+      {selected && (
+        <Box marginTop={1}>
+          <Text color="green">✔ {selected.label}</Text>
+        </Box>
+      )}
     </Box>
   );
 }
 
 function MainContent() {
+  const [submitted, setSubmitted] = useState(null);
+
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="green" paddingX={1} flexGrow={1}>
-      <Text bold color="green">Main Content</Text>
-      <ResponsiveText>
-        This text will word-wrap correctly at any terminal width because the
-        ResponsiveText component knows exactly how wide its container is. No
-        overflow, no duplication.
-      </ResponsiveText>
+      <Text bold color="green">Pick multiple fruits</Text>
+      <Box marginTop={1}>
+        <MultiSelect
+          options={FRUITS}
+          onSubmit={options => setSubmitted(options)}
+        />
+      </Box>
+      {submitted && (
+        <Box marginTop={1} flexDirection="column">
+          <Text color="green">✔ Selected:</Text>
+          {submitted.map(o => (
+            <Text key={o.value} color="green">  · {o.label}</Text>
+          ))}
+        </Box>
+      )}
     </Box>
   );
+}
+
+function SizeDebug() {
+  const { columns, rows } = useSize();
+  return <Text dimColor>Terminal: {columns}×{rows}</Text>;
 }
 
 function App() {
   const { exit } = useApp();
   useInput((input, key) => {
-    if (input === 'q' || (key.ctrl && input === 'c')) exit();
+    if (input === "q" || (key.ctrl && input === "c")) exit();
   });
 
   return (
     <ResponsiveLayout>
-      <Header title="My Responsive Ink App" />
+      <Header title="@piyush333/ink-responsive — Select demo" />
 
       <Box flexGrow={1} marginY={1}>
         <TwoColumnLayout

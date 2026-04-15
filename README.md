@@ -131,6 +131,59 @@ Accepts an optional `color` prop that is passed through to Ink's `<Text>`.
 
 ---
 
+### `<Select>`
+
+Single-selection list. Arrow keys navigate, Enter confirms.
+
+```jsx
+<Select
+  options={[
+    { label: 'Apple',  value: 'apple'  },
+    { label: 'Banana', value: 'banana' },
+    { label: 'Cherry', value: 'cherry' },
+  ]}
+  onSelect={option => console.log(option)} // { label, value }
+/>
+```
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `options` | `{ label, value }[]` | required | List of items to display |
+| `onSelect` | `(option) => void` | — | Called with the chosen item when Enter is pressed |
+| `initialIndex` | `number` | `0` | Index to highlight on first render |
+| `isFocused` | `boolean` | `true` | Set to `false` to suspend keyboard handling |
+
+Keys: `↑↓` navigate · `enter` select
+
+---
+
+### `<MultiSelect>`
+
+Multi-selection list. Arrow keys navigate, Space toggles, Enter confirms.
+
+```jsx
+<MultiSelect
+  options={[
+    { label: 'Apple',  value: 'apple'  },
+    { label: 'Banana', value: 'banana' },
+    { label: 'Cherry', value: 'cherry' },
+  ]}
+  onSubmit={options => console.log(options)} // [{ label, value }, ...]
+  initialSelected={['apple']}
+/>
+```
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `options` | `{ label, value }[]` | required | List of items to display |
+| `onSubmit` | `(options[]) => void` | — | Called with all selected items when Enter is pressed |
+| `initialSelected` | `any[]` | `[]` | Array of `value`s to pre-select |
+| `isFocused` | `boolean` | `true` | Set to `false` to suspend keyboard handling |
+
+Keys: `↑↓` navigate · `space` toggle · `enter` confirm
+
+---
+
 ### `useTerminalSize()`
 
 Low-level hook that returns `{ columns, rows }` frozen at mount time. Normally you don't need this directly — use `useSize()` inside a `<ResponsiveLayout>` instead. Useful if you need terminal dimensions outside of a layout context.
