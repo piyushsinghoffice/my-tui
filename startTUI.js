@@ -46,14 +46,16 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   }
 
   function remount() {
-    // Zero out Ink's line counter BEFORE unmounting so its log.clear()
-    // call inside unmount() erases 0 lines (a no-op). Without this,
-    // log.clear() calls eraseLines(lastOutputHeight) which moves the cursor
-    // up by a potentially wrong amount and corrupts the buffer before
-    // clearAll() has a chance to run.
-    if (instance?.ink) instance.ink.lastOutputHeight = 0;
-    clearAll();
+    // Unmount FIRST — Ink writes its final frame(s) to stdout:
+    //   settleThrottle() flushes any pending render,
+    //   onRender() writes the current frame,
+    //   log.done() commits the output with a trailing newline.
+    // THEN clearAll() wipes everything those writes produced.
+    // THEN mount() renders onto the clean slate.
+    // Calling clearAll() before unmount() was wrong: unmount's final
+    // writes landed after the clear and produced the duplicate.
     instance?.unmount();
+    clearAll();
     mount();
   }
 
