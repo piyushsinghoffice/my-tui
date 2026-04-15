@@ -32,7 +32,16 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   let lastCols   = process.stdout.columns ?? 80;
   let resizeTimer = null;
 
+  function clearVisible() {
+    // Clear the visible screen and move cursor to top-left.
+    // \x1b[2J clears the viewport (not scrollback), \x1b[H moves to origin.
+    // This ensures Ink always renders onto a clean slate after a remount,
+    // regardless of how many lines it thinks it previously wrote.
+    process.stdout.write('\x1b[2J\x1b[H');
+  }
+
   function mount() {
+    clearVisible();
     instance = render(React.createElement(App));
   }
 
