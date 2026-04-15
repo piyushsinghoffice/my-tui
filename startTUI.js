@@ -32,16 +32,17 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   let lastCols   = process.stdout.columns ?? 80;
   let resizeTimer = null;
 
-  function clearVisible() {
-    // Clear the visible screen and move cursor to top-left.
-    // \x1b[2J clears the viewport (not scrollback), \x1b[H moves to origin.
-    // This ensures Ink always renders onto a clean slate after a remount,
-    // regardless of how many lines it thinks it previously wrote.
-    process.stdout.write('\x1b[2J\x1b[H');
+  function clearAll() {
+    // \x1b[3J  — erase scrollback buffer
+    // \x1b[2J  — erase visible screen
+    // \x1b[H   — move cursor to top-left
+    // Together these guarantee a completely clean slate so Ink renders with
+    // no artifact lines left over from the previous mount.
+    process.stdout.write('\x1b[3J\x1b[2J\x1b[H');
   }
 
   function mount() {
-    clearVisible();
+    clearAll();
     instance = render(React.createElement(App));
   }
 
@@ -58,25 +59,12 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   process.stdout.on('resize', () => {
     const newCols = process.stdout.columns ?? 80;
 
-    if (newCols === lastCols) {
-      // Height-only resize — do NOT remount (that would append a duplicate
-      // copy of the whole screen to the scrollback buffer).
-      // Instead, clamp Ink's lastOutputHeight to the new terminal height so
-      // the next render's eraseLines() doesn't overshoot into scrollback.
-      if (instance?.ink) {
-        const newRows = process.stdout.rows ?? 24;
-        if (instance.ink.lastOutputHeight > newRows) {
-          instance.ink.lastOutputHeight = newRows;
-        }
-      }
-      return;
-    }
-
-    // Width changed — debounce then remount so layout reflows at new columns.
-    // The old render stays in scrollback above the new one intentionally.
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      lastCols = newCols;
+      // Remount on any resize. clearAll() wipes both the visible screen and
+      // the scrollback so no artifact lines are left behind. Content taller
+      // than the terminal reflows into fresh scrollback from the new render.
+      if (newCols !== lastCols) lastCols = newCols;
       instance?.unmount();
       mount();
     }, debounceMs);
