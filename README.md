@@ -299,6 +299,47 @@ Text that word-wraps at the correct container width. Ink's built-in `<Text wrap>
 
 ---
 
+### `<CodeBlock>`
+
+Syntax-highlighted code powered by [Shiki](https://shiki.style/). Tokens are rendered as native Ink `<Text color="#hex">` spans — no ANSI escape strings.
+
+```
+╭─ example.js ──────────────────────────────────────────╮
+│ 1 │ import { startTUI } from '@piyush333/ink-          │
+│ 2 │                                                    │
+│ 3 │ function App() {                                   │
+│ 4 │   return <ResponsiveLayout />;                     │
+│ 5 │ }                                                  │
+╰───────────────────────────────────────────────────────╯
+```
+
+```jsx
+<CodeBlock
+  title="example.js"
+  lang="javascript"
+  code={`
+    const greet = name => \`Hello, \${name}!\`;
+    console.log(greet('world'));
+  `}
+/>
+```
+
+| Prop              | Type      | Default         | Description                                         |
+| ----------------- | --------- | --------------- | --------------------------------------------------- |
+| `code`            | `string`  | required        | Source code to display                              |
+| `lang`            | `string`  | `'javascript'`  | Language for syntax highlighting                    |
+| `theme`           | `string`  | `'github-dark'` | Shiki theme (`'github-dark'` or `'github-light'`)   |
+| `showLineNumbers` | `boolean` | `true`          | Show line numbers                                   |
+| `title`           | `string`  | —               | Filename shown in the title bar                     |
+| `borderStyle`     | `string`  | `'round'`       | Ink border style                                    |
+| `borderColor`     | `string`  | `'#444444'`     | Border color                                        |
+
+Supported languages: `javascript`, `typescript`, `jsx`, `tsx`, `json`, `bash`, `sh`, `css`, `html`, `python`, `markdown`, `yaml`, `sql`.
+
+Leading/trailing blank lines and common indentation are stripped automatically, so template literals look clean.
+
+---
+
 ### `useSize()`
 
 Returns `{ columns, rows }` frozen at mount time. Works anywhere inside `<ResponsiveLayout>`.

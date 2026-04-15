@@ -15,6 +15,7 @@
     "Select.jsx",
     "Banner.jsx",
     "Grid.jsx",
+    "CodeBlock.jsx",
     "patches/"
   ],
   "scripts": {
@@ -46,5 +47,8 @@
     "react": "^19.2.5",
     "tsx": "^4.21.0",
     "vitest": "^4.1.4"
+  },
+  "dependencies": {
+    "shiki": "^4.0.2"
   }
 }

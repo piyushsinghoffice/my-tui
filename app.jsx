@@ -11,6 +11,7 @@ import {
   Banner,
   Grid,
   GridItem,
+  CodeBlock,
   startTUI,
 } from "./index.js";
 
@@ -161,6 +162,26 @@ function App() {
             </Box>
           </GridItem>
         </Grid>
+      </Box>
+
+      <Box marginBottom={1}>
+        <CodeBlock
+          title="example.js"
+          lang="javascript"
+          code={`
+            import { startTUI, ResponsiveLayout, CodeBlock } from '@piyush333/ink-responsive';
+
+            function App() {
+              return (
+                <ResponsiveLayout>
+                  <CodeBlock title="hello.js" lang="javascript" code={src} />
+                </ResponsiveLayout>
+              );
+            }
+
+            startTUI(App);
+          `}
+        />
       </Box>
 
       <Box borderStyle="single" paddingX={1} justifyContent="space-between">
