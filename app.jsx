@@ -113,8 +113,8 @@ function App() {
 
         </Box>
 
-        {/* Right column — ScrollView at a fixed height */}
-        <Box flexDirection="column" flexGrow={1}>
+        {/* Right column — explicit height, never grows/shrinks with siblings */}
+        <Box flexDirection="column" width={80}>
           <Text bold color="#888888"> Logs <Text dimColor>↑↓ scroll</Text></Text>
           <ScrollView
             items={LOG_LINES}

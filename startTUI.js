@@ -59,12 +59,23 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   process.stdout.on('resize', () => {
     const newCols = process.stdout.columns ?? 80;
 
+    if (newCols === lastCols) {
+      // Height-only resize — layout must not change.
+      // Clamp Ink's line counter so the next render's eraseLines() doesn't
+      // overshoot into scrollback and produce artifact lines.
+      if (instance?.ink) {
+        const newRows = process.stdout.rows ?? 24;
+        if (instance.ink.lastOutputHeight > newRows) {
+          instance.ink.lastOutputHeight = newRows;
+        }
+      }
+      return;
+    }
+
+    // Width changed — layout must reflow.
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      // Remount on any resize. clearAll() wipes both the visible screen and
-      // the scrollback so no artifact lines are left behind. Content taller
-      // than the terminal reflows into fresh scrollback from the new render.
-      if (newCols !== lastCols) lastCols = newCols;
+      lastCols = newCols;
       instance?.unmount();
       mount();
     }, debounceMs);
