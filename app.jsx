@@ -12,6 +12,7 @@ import {
   Grid,
   GridItem,
   CodeBlock,
+  ScrollView,
   startTUI,
 } from "./index.js";
 
@@ -164,7 +165,7 @@ function App() {
         </Grid>
       </Box>
 
-      <Box marginBottom={1}>
+      <Box marginBottom={1} gap={1}>
         <CodeBlock
           title="example.js"
           lang="javascript"
@@ -182,6 +183,19 @@ function App() {
             startTUI(App);
           `}
         />
+        <Box flexDirection="column" borderStyle="round" borderColor="#444444" paddingX={1}>
+          <Text bold color="#888888">ScrollView demo  <Text dimColor>↑↓ to scroll</Text></Text>
+          <ScrollView
+            items={Array.from({ length: 30 }, (_, i) => `Log line ${i + 1}: ${'·'.repeat(i % 20)}`)}
+            height={8}
+            borderStyle="single"
+            borderColor="#444444"
+          >
+            {(item, i) => (
+              <Text key={i} color={i % 2 === 0 ? '#cccccc' : '#888888'}>{item}</Text>
+            )}
+          </ScrollView>
+        </Box>
       </Box>
 
       <Box borderStyle="single" paddingX={1} justifyContent="space-between">

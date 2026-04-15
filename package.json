@@ -16,6 +16,7 @@
     "Banner.jsx",
     "Grid.jsx",
     "CodeBlock.jsx",
+    "ScrollView.jsx",
     "patches/"
   ],
   "scripts": {
