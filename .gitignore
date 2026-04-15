@@ -1,2 +1,5 @@
 node_modules/
 .npmrc
+isolated/
+.claude/
+CLAUDE.md

@@ -1,5 +1,13 @@
-import React, { createContext, useContext } from 'react';
-import { Box, Text } from 'ink';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Box, Text, measureElement, useInput } from 'ink';
 import { useTerminalSize } from './useTerminalSize.js';
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -16,19 +24,90 @@ export function useSize() {
 
 export function ResponsiveLayout({ children }) {
   const size = useTerminalSize();
+  const contentRef = useRef(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const contentHeightRef = useRef(0);
+
+  useEffect(() => {
+    if (!contentRef.current) return;
+
+    const updateContentHeight = () => {
+      if (!contentRef.current) return;
+
+      const nextHeight = measureElement(contentRef.current).height;
+      if (nextHeight !== contentHeightRef.current) {
+        contentHeightRef.current = nextHeight;
+        setContentHeight(nextHeight);
+      }
+    };
+
+    updateContentHeight();
+
+    const timer = setInterval(updateContentHeight, 50);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [children, size.columns]);
+
+  const maxScrollTop = Math.max(0, contentHeight - size.rows);
+  const pageSize = Math.max(1, size.rows - 2);
+  const lineStep = 1;
+
+  useLayoutEffect(() => {
+    if (scrollTop > maxScrollTop) {
+      setScrollTop(maxScrollTop);
+    }
+  }, [scrollTop, maxScrollTop]);
+
+  useInput((_, key) => {
+    if (key.upArrow) {
+      setScrollTop(current => Math.max(0, current - lineStep));
+    }
+
+    if (key.downArrow) {
+      setScrollTop(current => Math.min(maxScrollTop, current + lineStep));
+    }
+
+    if (key.pageDown) {
+      setScrollTop(current => Math.min(maxScrollTop, current + pageSize));
+    }
+
+    if (key.pageUp) {
+      setScrollTop(current => Math.max(0, current - pageSize));
+    }
+
+    if (key.home) {
+      setScrollTop(0);
+    }
+
+    if (key.end) {
+      setScrollTop(maxScrollTop);
+    }
+  });
+
+  const viewport = useMemo(
+    () => ({
+      scrollTop,
+      maxScrollTop,
+      contentHeight,
+      pageSize,
+    }),
+    [scrollTop, maxScrollTop, contentHeight, pageSize],
+  );
 
   return (
-    <TerminalSizeContext.Provider value={size}>
-      {/*
-        Root box is exactly columns wide and rows tall.
-        Filling the terminal height triggers Ink's internal fullscreen path,
-        which uses ansiEscapes.clearTerminal (full clear + repaint from the
-        top-left) instead of the incremental line-diff. This means every
-        render redraws the whole screen cleanly rather than patching changed
-        lines — no stale characters left behind when content shrinks.
-      */}
+    <TerminalSizeContext.Provider value={{ ...size, viewport }}>
       <Box width={size.columns} height={size.rows} flexDirection="column" overflow="hidden">
-        {children}
+        <Box
+          ref={contentRef}
+          width={size.columns}
+          flexDirection="column"
+          flexShrink={0}
+          marginTop={-scrollTop}
+        >
+          {children}
+        </Box>
       </Box>
     </TerminalSizeContext.Provider>
   );

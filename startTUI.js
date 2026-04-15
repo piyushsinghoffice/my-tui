@@ -29,6 +29,9 @@ function leaveAltScreen() {
  *     no shell history mixing).
  *   - Disables line wrap so content clips horizontally during resize instead
  *     of reflowing onto new lines.
+ *   - The root layout now tracks both width and height, so shrinking the
+ *     terminal vertically triggers a full re-render into the same alternate
+ *     screen frame instead of leaving the top of the UI clipped away.
  *   - Layout stays frozen mid-drag: Ink's resized() is a no-op (patch) and
  *     useTerminalSize debounces size updates, so no re-render fires during drag.
  *   - After debounceMs of quiet, useTerminalSize fires setSize → React
@@ -42,14 +45,35 @@ function leaveAltScreen() {
  *   a wrapper so every useSize() consumer uses the same delay.
  */
 export function startTUI(App, { debounceMs = 150 } = {}) {
-  function exit() {
+  let instance;
+  let cleanedUp = false;
+  let shuttingDown = false;
+
+  function cleanup() {
+    if (cleanedUp) return;
+    cleanedUp = true;
+
     leaveAltScreen();
-    process.exit(0);
+    process.off('exit', cleanup);
+    process.off('SIGINT', handleSignalExit);
+    process.off('SIGTERM', handleSignalExit);
   }
 
-  process.on('exit',   leaveAltScreen);
-  process.on('SIGINT', exit);
-  process.on('SIGTERM', exit);
+  function handleSignalExit() {
+    shuttingDown = true;
+
+    if (instance) {
+      instance.unmount();
+      return;
+    }
+
+    process.exitCode = 0;
+    cleanup();
+  }
+
+  process.on('exit', cleanup);
+  process.on('SIGINT', handleSignalExit);
+  process.on('SIGTERM', handleSignalExit);
 
   enterAltScreen();
   clearScreen();
@@ -61,5 +85,27 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   }
   Root.displayName = 'TUIRoot';
 
-  render(React.createElement(Root));
+  instance = render(React.createElement(Root), {
+    exitOnCtrlC: false,
+  });
+
+  const originalUnmount = instance.unmount.bind(instance);
+  instance.unmount = (...args) => {
+    if (shuttingDown || process.exitCode == null) {
+      process.exitCode = 0;
+    }
+
+    cleanup();
+    return originalUnmount(...args);
+  };
+
+  instance.waitUntilExit().then(() => {
+    if (process.exitCode == null) {
+      process.exitCode = 0;
+    }
+    cleanup();
+  }).catch((error) => {
+    cleanup();
+    throw error;
+  });
 }

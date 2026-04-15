@@ -12,4 +12,3 @@ export { Select, MultiSelect } from './Select.jsx';
 export { Banner } from './Banner.jsx';
 export { Grid, GridItem } from './Grid.jsx';
 export { CodeBlock } from './CodeBlock.jsx';
-export { ScrollView } from './ScrollView.jsx';

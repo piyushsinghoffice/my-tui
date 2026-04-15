@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useStdout } from 'ink';
 
 /**
@@ -26,14 +26,27 @@ export function useTerminalSize(debounceMs = 150) {
     rows:    stdout?.rows    ?? 24,
   }));
 
+  // Refs so onResize always reads the latest dimensions without stale closure.
+  const columnsRef = useRef(size.columns);
+  const rowsRef = useRef(size.rows);
+
   useEffect(() => {
     if (!stdout) return;
 
     let timer = null;
 
     const onResize = () => {
+      if (
+        stdout.columns === columnsRef.current &&
+        stdout.rows === rowsRef.current
+      ) {
+        return;
+      }
+
       clearTimeout(timer);
       timer = setTimeout(() => {
+        columnsRef.current = stdout.columns;
+        rowsRef.current = stdout.rows;
         setSize({ columns: stdout.columns, rows: stdout.rows });
       }, debounceMs);
     };
