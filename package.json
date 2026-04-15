@@ -13,12 +13,14 @@
     "useTerminalSize.js",
     "startTUI.js",
     "Select.jsx",
+    "Banner.jsx",
     "patches/"
   ],
   "scripts": {
     "start": "tsx app.jsx",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run --reporter=verbose",
+    "test:watch": "vitest --reporter=verbose",
+    "test:ui": "vitest --ui",
     "postinstall": "patch-package"
   },
   "keywords": [
@@ -36,6 +38,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.0.1",
+    "@vitest/ui": "^4.1.4",
     "ink": "^6.8.0",
     "ink-testing-library": "^4.0.0",
     "patch-package": "^8.0.1",

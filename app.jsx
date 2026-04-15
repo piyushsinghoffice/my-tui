@@ -8,8 +8,18 @@ import {
   useSize,
   Select,
   MultiSelect,
+  Banner,
   startTUI,
 } from "./index.js";
+
+const ART = `
+ ██████╗ ███████╗███╗   ███╗ ██████╗
+ ██╔══██╗██╔════╝████╗ ████║██╔═══██╗
+ ██║  ██║█████╗  ██╔████╔██║██║   ██║
+ ██║  ██║██╔══╝  ██║╚██╔╝██║██║   ██║
+ ██████╔╝███████╗██║ ╚═╝ ██║╚██████╔╝
+ ╚═════╝ ╚══════╝╚═╝     ╚═╝ ╚═════╝
+`;
 
 const FRUITS = [
   { label: 'Apple',      value: 'apple'      },
@@ -46,20 +56,24 @@ function MainContent() {
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="green" paddingX={1} flexGrow={1}>
       <Text bold color="green">Pick multiple fruits</Text>
-      <Box marginTop={1}>
-        <MultiSelect
-          options={FRUITS}
-          onSubmit={options => setSubmitted(options)}
-        />
+      <Box marginTop={1} flexDirection="column">
+        {submitted === null ? (
+          <MultiSelect options={FRUITS} onSubmit={setSubmitted} />
+        ) : submitted.length === 0 ? (
+          <>
+            <Text dimColor>Nothing selected.</Text>
+            <Box marginTop={1}><Text dimColor>Press R to try again</Text></Box>
+          </>
+        ) : (
+          <>
+            <Text color="green">✔ Selected:</Text>
+            {submitted.map(o => (
+              <Text key={o.value} color="green">  · {o.label}</Text>
+            ))}
+            <Box marginTop={1}><Text dimColor>Press R to try again</Text></Box>
+          </>
+        )}
       </Box>
-      {submitted && (
-        <Box marginTop={1} flexDirection="column">
-          <Text color="green">✔ Selected:</Text>
-          {submitted.map(o => (
-            <Text key={o.value} color="green">  · {o.label}</Text>
-          ))}
-        </Box>
-      )}
     </Box>
   );
 }
@@ -71,23 +85,30 @@ function SizeDebug() {
 
 function App() {
   const { exit } = useApp();
+  const [resetKey, setResetKey] = useState(0);
   useInput((input, key) => {
     if (input === "q" || (key.ctrl && input === "c")) exit();
+    if (input === "r") setResetKey(k => k + 1);
   });
 
   return (
     <ResponsiveLayout>
-      <Header title="@piyush333/ink-responsive — Select demo" />
+      <Header title="@piyush333/ink-responsive — component demo" />
+      <Box>
+        <Banner art={ART} align="left"   color="cyan"    borderStyle="round" borderColor="cyan"    />
+        <Banner art={ART} align="center" color="yellow"  borderStyle="round" borderColor="yellow"  />
+        <Banner art={ART} align="right"  color="magenta" borderStyle="round" borderColor="magenta" />
+      </Box>
 
       <Box flexGrow={1} marginY={1}>
         <TwoColumnLayout
-          left={<Sidebar />}
-          right={<MainContent />}
+          left={<Sidebar key={resetKey} />}
+          right={<MainContent key={resetKey} />}
         />
       </Box>
 
       <Box borderStyle="single" paddingX={1} justifyContent="space-between">
-        <Text dimColor>Press Q to quit</Text>
+        <Text dimColor>Q quit · R reset</Text>
         <SizeDebug />
       </Box>
     </ResponsiveLayout>

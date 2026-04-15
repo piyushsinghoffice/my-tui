@@ -131,6 +131,36 @@ Accepts an optional `color` prop that is passed through to Ink's `<Text>`.
 
 ---
 
+### `<Banner>`
+
+Renders multi-line ASCII/banner art inside an optional bordered box, aligned left, center, or right within its container.
+
+```jsx
+<Banner
+  art={`
+    ██╗  ██╗███████╗██╗     ██╗      ██████╗
+    ██║  ██║██╔════╝██║     ██║     ██╔═══██╗
+    ███████║█████╗  ██║     ██║     ██║   ██║
+  `}
+  align="center"
+  color="cyan"
+  borderStyle="round"
+  borderColor="cyan"
+/>
+```
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `art` | `string` | required | Multi-line ASCII art string. Leading/trailing blank lines are stripped automatically. |
+| `align` | `'left' \| 'center' \| 'right'` | `'left'` | Horizontal alignment within the container |
+| `color` | `string` | — | Art text color (any Ink color) |
+| `borderStyle` | `string` | — | Ink border style: `'single'`, `'double'`, `'round'`, `'bold'`, `'classic'` |
+| `borderColor` | `string` | — | Border color |
+| `paddingX` | `number` | `1` | Horizontal padding inside the box |
+| `paddingY` | `number` | `0` | Vertical padding inside the box |
+
+---
+
 ### `<Select>`
 
 Single-selection list. Arrow keys navigate, Enter confirms.
