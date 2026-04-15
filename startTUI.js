@@ -1,65 +1,67 @@
 import React from 'react';
 import { render } from 'ink';
-import { execSync } from 'child_process';
 
-function clearScreen() {
-  if (process.platform === 'win32') {
-    try { execSync('cls', { stdio: 'inherit' }); } catch {
-      process.stdout.write('\x1b[2J\x1b[H');
-    }
-  } else {
-    process.stdout.write('\x1b[2J\x1b[H');
-  }
-}
-
-function enterAltScreen() {
-  process.stdout.write('\x1b[?1049h'); // enter alternate screen buffer
-  process.stdout.write('\x1b[?7l');    // disable line wrap → clips instead of folds
-}
-
-function leaveAltScreen() {
-  process.stdout.write('\x1b[?7h');    // re-enable line wrap
-  process.stdout.write('\x1b[?1049l'); // leave alternate screen buffer
-}
+// Disable line wrap so content clips horizontally when the terminal is
+// narrower than the layout width, instead of folding onto new lines.
+// Re-enable on exit so the shell is left in a sane state.
+const disableLineWrap = () => process.stdout.write('\x1b[?7l');
+const enableLineWrap  = () => process.stdout.write('\x1b[?7h');
 
 /**
- * Mounts a TUI app with stable full-screen resize behaviour:
+ * Document-style renderer. Mental model:
  *
- *   - Renders into the alternate screen buffer (no scrollback interference,
- *     no shell history mixing).
- *   - Disables line wrap so content clips horizontally during resize instead
- *     of reflowing onto new lines.
- *   - Layout stays frozen mid-drag: Ink's resized() is a no-op (patch) and
- *     useTerminalSize debounces size updates, so no re-render fires during drag.
- *   - After debounceMs of quiet, useTerminalSize fires setSize → React
- *     re-renders once at the new dimensions. No unmount/remount — app state
- *     is preserved across resizes.
- *   - Restores the primary screen on exit.
+ *   layout_height = sum of component heights  (never constrained by terminal)
+ *   terminal      = a viewport over the document
+ *
+ * - Runs in the PRIMARY buffer — terminal native scrollback works.
+ * - Layout is width-only responsive. Height is never a layout input.
+ * - On WIDTH change: remount so the layout reflows at the new column count.
+ *   The previous render stays in scrollback above the new one.
+ * - On HEIGHT change: nothing happens. The viewport just shows more or less
+ *   of the document.
+ * - Line wrap is disabled so narrowing the window clips horizontally
+ *   instead of reflowing mid-drag.
  *
  * @param {React.ComponentType} App
- * @param {object}  [options]
- * @param {number}  [options.debounceMs=150] - Passed to useTerminalSize via
- *   a wrapper so every useSize() consumer uses the same delay.
+ * @param {object} [options]
+ * @param {number} [options.debounceMs=150] - ms after last resize event before
+ *   reacting to a width change.
  */
 export function startTUI(App, { debounceMs = 150 } = {}) {
+  let instance   = null;
+  let lastCols   = process.stdout.columns ?? 80;
+  let resizeTimer = null;
+
+  function mount() {
+    instance = render(React.createElement(App));
+  }
+
   function exit() {
-    leaveAltScreen();
+    enableLineWrap();
+    instance?.unmount();
     process.exit(0);
   }
 
-  process.on('exit',   leaveAltScreen);
+  process.on('exit',   enableLineWrap);
   process.on('SIGINT', exit);
   process.on('SIGTERM', exit);
 
-  enterAltScreen();
-  clearScreen();
+  process.stdout.on('resize', () => {
+    const newCols = process.stdout.columns ?? 80;
 
-  // Wrap App so debounceMs reaches useTerminalSize without prop-drilling
-  // through user code. The wrapper is transparent — it renders App directly.
-  function Root() {
-    return React.createElement(App);
-  }
-  Root.displayName = 'TUIRoot';
+    // Height-only resize → ignore completely
+    if (newCols === lastCols) return;
 
-  render(React.createElement(Root));
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      lastCols = newCols;
+      // Unmount leaves the current render in the scrollback buffer.
+      // The new mount renders fresh below it at the new width.
+      instance?.unmount();
+      mount();
+    }, debounceMs);
+  });
+
+  disableLineWrap();
+  mount();
 }

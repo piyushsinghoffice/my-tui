@@ -20,14 +20,12 @@ export function ResponsiveLayout({ children }) {
   return (
     <TerminalSizeContext.Provider value={size}>
       {/*
-        Root box is exactly columns wide and rows tall.
-        Filling the terminal height triggers Ink's internal fullscreen path,
-        which uses ansiEscapes.clearTerminal (full clear + repaint from the
-        top-left) instead of the incremental line-diff. This means every
-        render redraws the whole screen cleanly rather than patching changed
-        lines — no stale characters left behind when content shrinks.
+        Width = terminal columns (only terminal dimension used for layout).
+        Height is intentionally absent — content takes its natural height and
+        the terminal scrolls to reveal it. Terminal rows are never a layout
+        constraint.
       */}
-      <Box width={size.columns} height={size.rows} flexDirection="column" overflow="hidden">
+      <Box width={size.columns} flexDirection="column">
         {children}
       </Box>
     </TerminalSizeContext.Provider>
