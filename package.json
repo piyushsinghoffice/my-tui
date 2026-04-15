@@ -1,6 +1,6 @@
 {
   "name": "@piyush333/ink-responsive",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "type": "module",
   "description": "Responsive layout components and resize orchestration for Ink TUI apps",
   "main": "index.js",

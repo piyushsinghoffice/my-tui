@@ -5,7 +5,7 @@ Responsive layout components and resize handling for [Ink](https://github.com/va
 ```
 ┌─ My App ────────────────────────────────────────────────────────────┐
 │                                                                     │
-│  ╭─── Nav ────────╮  ╭─── Main ───────────────────────────────╮    │
+│  ╭─── Nav ────────╮  ╭─── Main ────────────────────────────────╮    │
 │  │ › Dashboard    │  │  Welcome! This text wraps correctly     │    │
 │  │   Reports      │  │  at any terminal width.                 │    │
 │  │   Settings     │  │                                         │    │
@@ -92,9 +92,9 @@ Entry point. Call this instead of Ink's `render()`. Handles the alternate screen
 startTUI(App, { debounceMs: 150 });
 ```
 
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `debounceMs` | `number` | `150` | ms to wait after last resize event before remounting |
+| Option       | Type     | Default | Description                                          |
+| ------------ | -------- | ------- | ---------------------------------------------------- |
+| `debounceMs` | `number` | `150`   | ms to wait after last resize event before remounting |
 
 ---
 
@@ -133,9 +133,9 @@ wide (≥ 80 cols)          narrow (< 80 cols)
 ╭──────────╮╭──────────╮  ╭──────────────────╮
 │  Left    ││  Right   │  │  Left            │
 ╰──────────╯╰──────────╯  ╰──────────────────╯
-                           ╭──────────────────╮
-                           │  Right           │
-                           ╰──────────────────╯
+                          ╭──────────────────╮
+                          │  Right           │
+                          ╰──────────────────╯
 ```
 
 ```jsx
@@ -172,14 +172,14 @@ columns={3} gap={1}
 </Grid>
 ```
 
-| Prop | Type | Default | Description |
-|---|---|---|---|
-| `columns` | `number` | required | Number of equal-width columns |
-| `gap` | `number` | `0` | Space in characters between cells |
+| Prop      | Type     | Default  | Description                       |
+| --------- | -------- | -------- | --------------------------------- |
+| `columns` | `number` | required | Number of equal-width columns     |
+| `gap`     | `number` | `0`      | Space in characters between cells |
 
-| GridItem Prop | Type | Default | Description |
-|---|---|---|---|
-| `colSpan` | `number` | `1` | Number of columns this cell spans |
+| GridItem Prop | Type     | Default | Description                       |
+| ------------- | -------- | ------- | --------------------------------- |
+| `colSpan`     | `number` | `1`     | Number of columns this cell spans |
 
 ---
 
@@ -211,15 +211,15 @@ const ART = `
 />
 ```
 
-| Prop | Type | Default | Description |
-|---|---|---|---|
-| `art` | `string` | required | Multi-line ASCII art. Leading/trailing blank lines stripped automatically. |
-| `align` | `'left' \| 'center' \| 'right'` | `'left'` | Horizontal alignment |
-| `color` | `string` | — | Text color |
-| `borderStyle` | `string` | — | `'single'` `'double'` `'round'` `'bold'` `'classic'` |
-| `borderColor` | `string` | — | Border color |
-| `paddingX` | `number` | `1` | Horizontal padding |
-| `paddingY` | `number` | `0` | Vertical padding |
+| Prop          | Type                            | Default  | Description                                                                |
+| ------------- | ------------------------------- | -------- | -------------------------------------------------------------------------- |
+| `art`         | `string`                        | required | Multi-line ASCII art. Leading/trailing blank lines stripped automatically. |
+| `align`       | `'left' \| 'center' \| 'right'` | `'left'` | Horizontal alignment                                                       |
+| `color`       | `string`                        | —        | Text color                                                                 |
+| `borderStyle` | `string`                        | —        | `'single'` `'double'` `'round'` `'bold'` `'classic'`                       |
+| `borderColor` | `string`                        | —        | Border color                                                               |
+| `paddingX`    | `number`                        | `1`      | Horizontal padding                                                         |
+| `paddingY`    | `number`                        | `0`      | Vertical padding                                                           |
 
 ---
 
@@ -248,12 +248,12 @@ const options = [
 />
 ```
 
-| Prop | Type | Default | Description |
-|---|---|---|---|
-| `options` | `{ label, value }[]` | required | Items to display |
-| `onSelect` | `(option) => void` | — | Called with chosen `{ label, value }` on Enter |
-| `initialIndex` | `number` | `0` | Initially highlighted index |
-| `isFocused` | `boolean` | `true` | `false` suspends keyboard handling |
+| Prop           | Type                 | Default  | Description                                    |
+| -------------- | -------------------- | -------- | ---------------------------------------------- |
+| `options`      | `{ label, value }[]` | required | Items to display                               |
+| `onSelect`     | `(option) => void`   | —        | Called with chosen `{ label, value }` on Enter |
+| `initialIndex` | `number`             | `0`      | Initially highlighted index                    |
+| `isFocused`    | `boolean`            | `true`   | `false` suspends keyboard handling             |
 
 ---
 
@@ -277,12 +277,12 @@ Multi-choice list.
 />
 ```
 
-| Prop | Type | Default | Description |
-|---|---|---|---|
-| `options` | `{ label, value }[]` | required | Items to display |
-| `onSubmit` | `(options[]) => void` | — | Called with all selected items on Enter |
-| `initialSelected` | `any[]` | `[]` | Pre-selected values |
-| `isFocused` | `boolean` | `true` | `false` suspends keyboard handling |
+| Prop              | Type                  | Default  | Description                             |
+| ----------------- | --------------------- | -------- | --------------------------------------- |
+| `options`         | `{ label, value }[]`  | required | Items to display                        |
+| `onSubmit`        | `(options[]) => void` | —        | Called with all selected items on Enter |
+| `initialSelected` | `any[]`               | `[]`     | Pre-selected values                     |
+| `isFocused`       | `boolean`             | `true`   | `false` suspends keyboard handling      |
 
 ---
 
