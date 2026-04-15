@@ -57,20 +57,26 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
 
   process.stdout.on('resize', () => {
     const newCols = process.stdout.columns ?? 80;
-    const colsChanged = newCols !== lastCols;
 
+    if (newCols === lastCols) {
+      // Height-only resize — do NOT remount (that would append a duplicate
+      // copy of the whole screen to the scrollback buffer).
+      // Instead, clamp Ink's lastOutputHeight to the new terminal height so
+      // the next render's eraseLines() doesn't overshoot into scrollback.
+      if (instance?.ink) {
+        const newRows = process.stdout.rows ?? 24;
+        if (instance.ink.lastOutputHeight > newRows) {
+          instance.ink.lastOutputHeight = newRows;
+        }
+      }
+      return;
+    }
+
+    // Width changed — debounce then remount so layout reflows at new columns.
+    // The old render stays in scrollback above the new one intentionally.
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      // Always remount so Ink resets lastOutputHeight to match the current
-      // screen state. Without this, a height decrease pushes lines into
-      // scrollback while Ink's cursor tracking stays at the old position —
-      // the next render calls eraseLines(oldHeight), overshoots into the
-      // scrollback, and duplicates content.
-      //
-      // On width change: layout reflows at the new column count.
-      // On height-only change: layout is identical (columns unchanged) so
-      //   the remount is just a cursor reset with no visible difference.
-      if (colsChanged) lastCols = newCols;
+      lastCols = newCols;
       instance?.unmount();
       mount();
     }, debounceMs);
