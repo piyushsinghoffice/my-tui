@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Box, Text, useInput } from 'ink';
 
 /**
@@ -12,14 +12,21 @@ import { Box, Text, useInput } from 'ink';
  */
 export function Select({ options, onSelect, initialIndex = 0, isFocused = true }) {
   const [highlightedIndex, setHighlightedIndex] = useState(initialIndex);
+  // Ref so the useInput handler always reads the latest index without needing
+  // to re-subscribe on every render (Ink doesn't re-subscribe automatically).
+  const highlightedIndexRef = useRef(initialIndex);
 
   useInput((input, key) => {
     if (key.upArrow) {
-      setHighlightedIndex(i => Math.max(0, i - 1));
+      const next = Math.max(0, highlightedIndexRef.current - 1);
+      highlightedIndexRef.current = next;
+      setHighlightedIndex(next);
     } else if (key.downArrow) {
-      setHighlightedIndex(i => Math.min(options.length - 1, i + 1));
+      const next = Math.min(options.length - 1, highlightedIndexRef.current + 1);
+      highlightedIndexRef.current = next;
+      setHighlightedIndex(next);
     } else if (key.return) {
-      onSelect?.(options[highlightedIndex]);
+      onSelect?.(options[highlightedIndexRef.current]);
     }
   }, { isActive: isFocused });
 
@@ -58,25 +65,30 @@ export function MultiSelect({
   isFocused = true,
 }) {
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const highlightedIndexRef = useRef(0);
   const [selectedValues, setSelectedValues] = useState(
     () => new Set(initialSelected),
   );
+  const selectedValuesRef = useRef(new Set(initialSelected));
 
   useInput((input, key) => {
     if (key.upArrow) {
-      setHighlightedIndex(i => Math.max(0, i - 1));
+      const next = Math.max(0, highlightedIndexRef.current - 1);
+      highlightedIndexRef.current = next;
+      setHighlightedIndex(next);
     } else if (key.downArrow) {
-      setHighlightedIndex(i => Math.min(options.length - 1, i + 1));
+      const next = Math.min(options.length - 1, highlightedIndexRef.current + 1);
+      highlightedIndexRef.current = next;
+      setHighlightedIndex(next);
     } else if (input === ' ') {
-      const { value } = options[highlightedIndex];
-      setSelectedValues(prev => {
-        const next = new Set(prev);
-        if (next.has(value)) next.delete(value);
-        else next.add(value);
-        return next;
-      });
+      const { value } = options[highlightedIndexRef.current];
+      const next = new Set(selectedValuesRef.current);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
+      selectedValuesRef.current = next;
+      setSelectedValues(next);
     } else if (key.return) {
-      onSubmit?.(options.filter(o => selectedValues.has(o.value)));
+      onSubmit?.(options.filter(o => selectedValuesRef.current.has(o.value)));
     }
   }, { isActive: isFocused });
 
