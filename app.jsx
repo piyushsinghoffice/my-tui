@@ -9,6 +9,8 @@ import {
   Select,
   MultiSelect,
   Banner,
+  Grid,
+  GridItem,
   startTUI,
 } from "./index.js";
 
@@ -22,24 +24,29 @@ const ART = `
 `;
 
 const FRUITS = [
-  { label: 'Apple',      value: 'apple'      },
-  { label: 'Banana',     value: 'banana'     },
-  { label: 'Cherry',     value: 'cherry'     },
-  { label: 'Durian',     value: 'durian'     },
-  { label: 'Elderberry', value: 'elderberry' },
+  { label: "Apple", value: "apple" },
+  { label: "Banana", value: "banana" },
+  { label: "Cherry", value: "cherry" },
+  { label: "Durian", value: "durian" },
+  { label: "Elderberry", value: "elderberry" },
 ];
 
 function Sidebar() {
   const [selected, setSelected] = useState(null);
 
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1} flexGrow={1}>
-      <Text bold color="yellow">Pick one fruit</Text>
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="yellow"
+      paddingX={1}
+      flexGrow={1}
+    >
+      <Text bold color="yellow">
+        Pick one fruit
+      </Text>
       <Box marginTop={1}>
-        <Select
-          options={FRUITS}
-          onSelect={option => setSelected(option)}
-        />
+        <Select options={FRUITS} onSelect={(option) => setSelected(option)} />
       </Box>
       {selected && (
         <Box marginTop={1}>
@@ -54,23 +61,38 @@ function MainContent() {
   const [submitted, setSubmitted] = useState(null);
 
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor="green" paddingX={1} flexGrow={1}>
-      <Text bold color="green">Pick multiple fruits</Text>
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor="green"
+      paddingX={1}
+      flexGrow={1}
+    >
+      <Text bold color="green">
+        Pick multiple fruits
+      </Text>
       <Box marginTop={1} flexDirection="column">
         {submitted === null ? (
           <MultiSelect options={FRUITS} onSubmit={setSubmitted} />
         ) : submitted.length === 0 ? (
           <>
             <Text dimColor>Nothing selected.</Text>
-            <Box marginTop={1}><Text dimColor>Press R to try again</Text></Box>
+            <Box marginTop={1}>
+              <Text dimColor>Press R to try again</Text>
+            </Box>
           </>
         ) : (
           <>
             <Text color="green">✔ Selected:</Text>
-            {submitted.map(o => (
-              <Text key={o.value} color="green">  · {o.label}</Text>
+            {submitted.map((o) => (
+              <Text key={o.value} color="green">
+                {" "}
+                · {o.label}
+              </Text>
             ))}
-            <Box marginTop={1}><Text dimColor>Press R to try again</Text></Box>
+            <Box marginTop={1}>
+              <Text dimColor>Press R to try again</Text>
+            </Box>
           </>
         )}
       </Box>
@@ -80,7 +102,11 @@ function MainContent() {
 
 function SizeDebug() {
   const { columns, rows } = useSize();
-  return <Text dimColor>Terminal: {columns}×{rows}</Text>;
+  return (
+    <Text dimColor>
+      Terminal: {columns}×{rows}
+    </Text>
+  );
 }
 
 function App() {
@@ -88,23 +114,53 @@ function App() {
   const [resetKey, setResetKey] = useState(0);
   useInput((input, key) => {
     if (input === "q" || (key.ctrl && input === "c")) exit();
-    if (input === "r") setResetKey(k => k + 1);
+    if (input === "r") setResetKey((k) => k + 1);
   });
 
   return (
     <ResponsiveLayout>
       <Header title="@piyush333/ink-responsive — component demo" />
       <Box>
-        <Banner art={ART} align="left"   color="cyan"    borderStyle="round" borderColor="cyan"    />
-        <Banner art={ART} align="center" color="yellow"  borderStyle="round" borderColor="yellow"  />
-        <Banner art={ART} align="right"  color="magenta" borderStyle="round" borderColor="magenta" />
+        <Banner
+          art={ART}
+          align="left"
+          color="cyan"
+          borderStyle="round"
+          borderColor="cyan"
+        />
+        <Banner
+          art={ART}
+          align="center"
+          color="yellow"
+          borderStyle="round"
+          borderColor="yellow"
+        />
+        <Banner
+          art={ART}
+          align="right"
+          color="magenta"
+          borderStyle="round"
+          borderColor="magenta"
+        />
       </Box>
 
-      <Box flexGrow={1} marginY={1}>
-        <TwoColumnLayout
-          left={<Sidebar key={resetKey} />}
-          right={<MainContent key={resetKey} />}
-        />
+      <Box flexGrow={1} marginY={1} flexDirection="column">
+        {/* Grid demo: 3 equal columns, row 2 spans all 3 */}
+        <Grid columns={3} gap={1}>
+          <GridItem><Sidebar key={resetKey} /></GridItem>
+          <GridItem><MainContent key={resetKey} /></GridItem>
+          <GridItem>
+            <Box flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1} flexGrow={1}>
+              <Text bold color="cyan">Info</Text>
+              <Text dimColor>colSpan demo below ↓</Text>
+            </Box>
+          </GridItem>
+          <GridItem colSpan={3}>
+            <Box borderStyle="single" borderColor="white" paddingX={1} width="100%">
+              <Text dimColor>This cell spans all 3 columns  ·  colSpan=3</Text>
+            </Box>
+          </GridItem>
+        </Grid>
       </Box>
 
       <Box borderStyle="single" paddingX={1} justifyContent="space-between">

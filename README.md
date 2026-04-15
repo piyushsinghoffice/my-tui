@@ -131,6 +131,36 @@ Accepts an optional `color` prop that is passed through to Ink's `<Text>`.
 
 ---
 
+### `<Grid>` + `<GridItem>`
+
+Divides the terminal width into equal columns and arranges children into rows. Wrap each cell's content in `<GridItem>`. Items flow left-to-right, top-to-bottom, wrapping automatically when a row is full.
+
+```jsx
+<Grid columns={3} gap={1}>
+  <GridItem><Stats /></GridItem>
+  <GridItem><Chart /></GridItem>
+  <GridItem><Log /></GridItem>
+
+  {/* spans all 3 columns */}
+  <GridItem colSpan={3}><Footer /></GridItem>
+</Grid>
+```
+
+**`<Grid>` props**
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `columns` | `number` | required | Number of equal-width columns |
+| `gap` | `number` | `0` | Space in characters between cells (applied both horizontally and vertically) |
+
+**`<GridItem>` props**
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `colSpan` | `number` | `1` | How many columns this cell spans |
+
+---
+
 ### `<Banner>`
 
 Renders multi-line ASCII/banner art inside an optional bordered box, aligned left, center, or right within its container.
