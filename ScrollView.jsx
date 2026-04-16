@@ -1,131 +1,98 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Box, Text } from 'ink';
 import { useScrollable } from './ScrollProvider.jsx';
 
-/**
- * Scrollable panel that renders a windowed slice of an items array.
- *
- * Since the app runs in the alternate screen buffer (no terminal scrollback),
- * this component provides keyboard-driven scrolling for long content like logs,
- * output traces, or code.
- *
- * Uses refs for offset and maxOffset so the useInput handler always reads
- * current values without re-subscribing on every render (same pattern as
- * Select.jsx — Ink's useInput re-subscribes when inputHandler changes reference,
- * which causes a timing gap after resizes).
- *
- * @param {any[]}                              items        - Full data array.
- * @param {number}                             height       - Number of visible rows.
- * @param {(item: any, index: number) => ReactNode} children - Render prop; receives
- *   the item and its absolute index in the full items array.
- * @param {boolean} [isFocused=true]           - When false, keyboard input is suspended.
- * @param {boolean} [showScrollbar=true]       - Show position indicator on the right.
- * @param {string}  [borderStyle]              - Optional Ink border style.
- * @param {string}  [borderColor]              - Border color.
- *
- * @example
- * <ScrollView items={logLines} height={10}>
- *   {(line, i) => <Text key={i}>{line}</Text>}
- * </ScrollView>
- */
+function getScrollbarColor(isFocused) {
+  return isFocused ? 'cyan' : '#555555';
+}
+
 export function ScrollView({
   items = [],
   height,
   children,
-  isFocused     = true,
+  isFocused = true,
   showScrollbar = true,
   borderStyle,
   borderColor,
 }) {
-  const [offset, setOffset] = useState(0);
-  const containerRef = useRef(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const viewportRef = useRef(null);
+  const scrollTopRef = useRef(scrollTop);
 
-  const offsetRef   = useRef(0);
-  const maxOffsetRef = useRef(0);
-  maxOffsetRef.current = Math.max(0, items.length - height);
+  scrollTopRef.current = scrollTop;
 
-  const setNextOffset = useCallback((next) => {
-    const max = maxOffsetRef.current;
-    const cur = offsetRef.current;
-    const clamped = Math.max(0, Math.min(max, next));
-
-    if (clamped !== cur) {
-      offsetRef.current = clamped;
-      setOffset(clamped);
-    }
-  }, []);
+  const maxScroll = Math.max(0, items.length - height);
 
   const scrollBy = useCallback((delta) => {
-    setNextOffset(offsetRef.current + delta);
-  }, [setNextOffset]);
+    setScrollTop((current) => Math.max(0, Math.min(maxScroll, current + delta)));
+  }, [maxScroll]);
 
-  const scrollTo = useCallback((nextOffset) => {
-    setNextOffset(nextOffset);
-  }, [setNextOffset]);
+  const scrollTo = useCallback((nextScrollTop) => {
+    setScrollTop(Math.max(0, Math.min(maxScroll, nextScrollTop)));
+  }, [maxScroll]);
 
   const getScrollState = useCallback(() => ({
-    scrollTop: offsetRef.current,
+    scrollTop: scrollTopRef.current,
     scrollHeight: items.length,
     innerHeight: height,
   }), [height, items.length]);
 
-  const scrollableEntry = useMemo(() => ({
-    ref: containerRef,
-    getScrollState,
-    scrollBy,
-    scrollTo,
-    hasFocus: () => isFocused,
-  }), [getScrollState, isFocused, scrollBy, scrollTo]);
+  const getScrollStateRef = useRef(getScrollState);
+  const scrollByRef = useRef(scrollBy);
+  const scrollToRef = useRef(scrollTo);
+  const isFocusedRef = useRef(isFocused);
+
+  getScrollStateRef.current = getScrollState;
+  scrollByRef.current = scrollBy;
+  scrollToRef.current = scrollTo;
+  isFocusedRef.current = isFocused;
+
+  const scrollableEntry = useMemo(
+    () => ({
+      ref: viewportRef,
+      getScrollState: () => getScrollStateRef.current(),
+      scrollBy: (delta) => scrollByRef.current(delta),
+      scrollTo: (nextScrollTop) => scrollToRef.current(nextScrollTop),
+      hasFocus: () => isFocusedRef.current,
+    }),
+    [],
+  );
 
   useScrollable(scrollableEntry, true);
 
-  const maxOffset = maxOffsetRef.current;
-  const visible   = items.slice(offset, offset + height);
-
-  // ── Scrollbar ────────────────────────────────────────────────────────────
-  const scrollbar = showScrollbar && items.length > height ? (() => {
-    const trackH   = height;
-    const thumbH   = Math.max(1, Math.round((height / items.length) * trackH));
-    const thumbTop = maxOffset > 0
-      ? Math.round((offset / maxOffset) * (trackH - thumbH))
-      : 0;
-    return Array.from({ length: trackH }, (_, i) => {
-      const inThumb = i >= thumbTop && i < thumbTop + thumbH;
-      return <Text key={i} color="#555555">{inThumb ? '█' : '│'}</Text>;
-    });
-  })() : null;
-
-  const inner = (
-    <Box flexDirection="row">
-      {/* Content column */}
-      <Box flexDirection="column" flexGrow={1} height={height} overflow="hidden">
-        {visible.map((item, i) => children(item, offset + i))}
-        {/* Pad empty rows so the box doesn't collapse */}
-        {visible.length < height && Array.from({ length: height - visible.length }, (_, i) => (
-          <Text key={`pad-${i}`}> </Text>
-        ))}
+  const content = (
+    <Box
+      ref={viewportRef}
+      height={height}
+      flexDirection="column"
+      overflowY="scroll"
+      overflowX="hidden"
+      scrollTop={scrollTop}
+      scrollbar={showScrollbar}
+      scrollbarThumbColor={getScrollbarColor(isFocused)}
+    >
+      <Box flexDirection="column" flexShrink={0} paddingRight={showScrollbar ? 1 : 0}>
+        {items.map((item, index) => children(item, index))}
+        {items.length < height &&
+          Array.from({ length: height - items.length }, (_, index) => (
+            <Text key={`pad-${index}`}> </Text>
+          ))}
       </Box>
-
-      {/* Scrollbar column */}
-      {scrollbar && (
-        <Box flexDirection="column" marginLeft={1}>
-          {scrollbar}
-        </Box>
-      )}
     </Box>
   );
 
   if (borderStyle) {
     return (
-      <Box ref={containerRef} borderStyle={borderStyle} borderColor={borderColor}>
-        {inner}
+      <Box borderStyle={borderStyle} borderColor={borderColor}>
+        {content}
       </Box>
     );
   }
 
-  return (
-    <Box ref={containerRef}>
-      {inner}
-    </Box>
-  );
+  return content;
 }

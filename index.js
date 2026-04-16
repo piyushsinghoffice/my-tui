@@ -16,3 +16,8 @@ export { CodeBlock } from './CodeBlock.jsx';
 export { ScrollView } from './ScrollView.jsx';
 export { ScrollProvider, useScrollable } from './ScrollProvider.jsx';
 export { MouseProvider, useMouse } from './useMouse.js';
+export {
+  KeypressProvider,
+  KeypressPriority,
+  useKeypress,
+} from './KeypressProvider.jsx';

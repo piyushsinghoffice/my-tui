@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, expect, it } from 'vitest';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
+import { KeypressProvider } from './KeypressProvider.jsx';
 import { ScrollProvider } from './ScrollProvider.jsx';
 import { ScrollView } from './ScrollView.jsx';
 
@@ -12,15 +13,17 @@ const CTRL_A = '\u0001';
 
 const ITEMS = Array.from({ length: 6 }, (_, index) => `Line ${index + 1}`);
 
-const tick = () => new Promise((resolve) => setImmediate(resolve));
+const wait = (ms = 80) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function TestScrollView() {
   return (
-    <ScrollProvider>
-      <ScrollView items={ITEMS} height={3} isFocused={true}>
-        {(line, index) => <Text key={index}>{line}</Text>}
-      </ScrollView>
-    </ScrollProvider>
+    <KeypressProvider>
+      <ScrollProvider>
+        <ScrollView items={ITEMS} height={3} isFocused={true}>
+          {(line, index) => <Text key={index}>{line}</Text>}
+        </ScrollView>
+      </ScrollProvider>
+    </KeypressProvider>
   );
 }
 
@@ -35,9 +38,9 @@ describe('ScrollView', () => {
 
   it('scrolls down through the provider shortcuts', async () => {
     const { lastFrame, stdin } = render(<TestScrollView />);
-    await tick();
+    await wait();
     stdin.write(CTRL_N);
-    await tick();
+    await wait();
     expect(lastFrame()).toContain('Line 2');
     expect(lastFrame()).toContain('Line 4');
     expect(lastFrame()).not.toContain('Line 1');
@@ -45,18 +48,18 @@ describe('ScrollView', () => {
 
   it('pages and jumps back to top through the provider shortcuts', async () => {
     const { lastFrame, stdin } = render(<TestScrollView />);
-    await tick();
+    await wait();
     stdin.write(CTRL_F);
-    await tick();
+    await wait();
     expect(lastFrame()).toContain('Line 4');
     expect(lastFrame()).toContain('Line 6');
 
     stdin.write(CTRL_P);
-    await tick();
+    await wait();
     expect(lastFrame()).toContain('Line 3');
 
     stdin.write(CTRL_A);
-    await tick();
+    await wait();
     expect(lastFrame()).toContain('Line 1');
     expect(lastFrame()).not.toContain('Line 4');
   });

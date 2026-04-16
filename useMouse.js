@@ -267,15 +267,22 @@ export function MouseProvider({ children, mouseEventsEnabled = true }) {
 
 export function useMouse(handler, { isActive = true } = {}) {
   const context = useContext(MouseContext);
+  const handlerRef = useRef(handler);
+
+  handlerRef.current = handler;
+
+  const stableHandler = useCallback((event) => {
+    handlerRef.current(event);
+  }, []);
 
   useEffect(() => {
     if (!context || !isActive) {
       return;
     }
 
-    context.subscribe(handler);
+    context.subscribe(stableHandler);
     return () => {
-      context.unsubscribe(handler);
+      context.unsubscribe(stableHandler);
     };
-  }, [context, handler, isActive]);
+  }, [context, isActive, stableHandler]);
 }

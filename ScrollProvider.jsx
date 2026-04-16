@@ -3,46 +3,22 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { useInput } from 'ink';
+import { getBoundingBox } from 'ink';
+import { KeypressPriority, useKeypress } from './KeypressProvider.jsx';
 import { useMouse } from './useMouse.js';
 
 const ScrollContext = createContext(null);
-
-function getBoundingBox(ref) {
-  if (!ref?.current) {
-    return null;
-  }
-
-  let currentNode = ref.current;
-  let x = 0;
-  let y = 0;
-
-  while (currentNode?.parentNode) {
-    if (!currentNode.yogaNode) {
-      return null;
-    }
-
-    x += currentNode.yogaNode.getComputedLeft();
-    y += currentNode.yogaNode.getComputedTop();
-    currentNode = currentNode.parentNode;
-  }
-
-  return {
-    x,
-    y,
-    width: ref.current.yogaNode?.getComputedWidth() ?? 0,
-    height: ref.current.yogaNode?.getComputedHeight() ?? 0,
-  };
-}
+const SCROLL_STATIC_FRICTION = 0.001;
 
 function findScrollableCandidates(mouseEvent, entries) {
-  return entries
+  return Array.from(entries.values())
     .map((entry) => {
-      const box = getBoundingBox(entry.ref);
+      const box = entry.ref?.current ? getBoundingBox(entry.ref.current) : null;
       if (!box) {
         return null;
       }
@@ -65,6 +41,11 @@ function findScrollableCandidates(mouseEvent, entries) {
     .filter(Boolean)
     .sort((left, right) => left.area - right.area)
     .map((item) => item.entry);
+}
+
+function getClampedScrollTop(scrollTop, scrollHeight, innerHeight) {
+  const maxScroll = Math.max(0, scrollHeight - innerHeight);
+  return Math.max(0, Math.min(scrollTop, maxScroll));
 }
 
 function isMoveUp(input, key) {
@@ -92,109 +73,227 @@ function isEnd(input, key) {
 }
 
 export function ScrollProvider({ children }) {
-  const [entries, setEntries] = useState([]);
+  const [entries, setEntries] = useState(() => new Map());
   const entriesRef = useRef(entries);
+  const trueScrollRef = useRef(new Map());
+  const pendingFlushRef = useRef(new Set());
+  const flushScheduledRef = useRef(false);
+  const scrollMomentumRef = useRef({
+    count: 0,
+    lastTime: 0,
+    lastDirection: null,
+  });
+
+  useEffect(() => {
+    entriesRef.current = entries;
+  }, [entries]);
 
   const register = useCallback((entry) => {
     setEntries((current) => {
-      const next = current.filter((item) => item.id !== entry.id);
-      next.push(entry);
-      entriesRef.current = next;
+      const next = new Map(current);
+      next.set(entry.id, entry);
       return next;
     });
   }, []);
 
   const unregister = useCallback((id) => {
     setEntries((current) => {
-      const next = current.filter((entry) => entry.id !== id);
-      entriesRef.current = next;
+      const next = new Map(current);
+      next.delete(id);
       return next;
     });
+    trueScrollRef.current.delete(id);
+    pendingFlushRef.current.delete(id);
   }, []);
 
   const getFocusedEntry = useCallback(
-    () => entriesRef.current.find((entry) => entry.hasFocus()),
+    () => Array.from(entriesRef.current.values()).find((entry) => entry.hasFocus()),
     [],
   );
 
-  useInput((input, key) => {
-    const activeEntry = getFocusedEntry();
-    if (!activeEntry) {
+  const scheduleFlush = useCallback(() => {
+    if (flushScheduledRef.current) {
       return;
     }
 
-    const { scrollTop, scrollHeight, innerHeight } = activeEntry.getScrollState();
-    const maxScroll = Math.max(0, scrollHeight - innerHeight);
+    flushScheduledRef.current = true;
+    setTimeout(() => {
+      flushScheduledRef.current = false;
+      const ids = Array.from(pendingFlushRef.current);
+      pendingFlushRef.current.clear();
 
-    if (maxScroll === 0) {
-      return;
-    }
+      for (const id of ids) {
+        const entry = entriesRef.current.get(id);
+        const trueScroll = trueScrollRef.current.get(id);
 
-    if (isMoveUp(input, key)) {
-      activeEntry.scrollBy(-1);
-      return;
-    }
+        if (!entry || !trueScroll) {
+          trueScrollRef.current.delete(id);
+          continue;
+        }
 
-    if (isMoveDown(input, key)) {
-      activeEntry.scrollBy(1);
-      return;
-    }
+        const { scrollTop, scrollHeight, innerHeight } = entry.getScrollState();
+        if (trueScroll.expectedScrollTop !== scrollTop) {
+          trueScrollRef.current.set(id, {
+            floatValue: scrollTop,
+            expectedScrollTop: scrollTop,
+          });
+          continue;
+        }
 
-    if (isPageUp(input, key)) {
-      activeEntry.scrollBy(-innerHeight);
-      return;
-    }
+        const clampedFloat = getClampedScrollTop(
+          trueScroll.floatValue,
+          scrollHeight,
+          innerHeight,
+        );
+        const roundedTarget = Math.round(clampedFloat);
+        const deltaToApply = roundedTarget - scrollTop;
 
-    if (isPageDown(input, key)) {
-      activeEntry.scrollBy(innerHeight);
-      return;
-    }
+        if (deltaToApply !== 0) {
+          entry.scrollBy(deltaToApply);
+          trueScroll.expectedScrollTop = roundedTarget;
+        }
 
-    if (isStart(input, key)) {
-      if (activeEntry.scrollTo) {
-        activeEntry.scrollTo(0);
-      } else {
-        activeEntry.scrollBy(-scrollTop);
+        trueScroll.floatValue = clampedFloat;
       }
-      return;
-    }
+    }, 0);
+  }, []);
 
-    if (isEnd(input, key)) {
-      if (activeEntry.scrollTo) {
-        activeEntry.scrollTo(maxScroll);
-      } else {
-        activeEntry.scrollBy(maxScroll - scrollTop);
+  useKeypress(
+    (input, key) => {
+      const activeEntry = getFocusedEntry();
+      if (!activeEntry) {
+        return false;
       }
-    }
-  });
+
+      const { scrollTop, scrollHeight, innerHeight } = activeEntry.getScrollState();
+      const maxScroll = Math.max(0, scrollHeight - innerHeight);
+
+      if (maxScroll === 0) {
+        return false;
+      }
+
+      if (isMoveUp(input, key) && scrollTop > 0) {
+        activeEntry.scrollBy(-1);
+        return true;
+      }
+
+      if (isMoveDown(input, key) && scrollTop < maxScroll) {
+        activeEntry.scrollBy(1);
+        return true;
+      }
+
+      if (isPageUp(input, key) && scrollTop > 0) {
+        activeEntry.scrollBy(-innerHeight);
+        return true;
+      }
+
+      if (isPageDown(input, key) && scrollTop < maxScroll) {
+        activeEntry.scrollBy(innerHeight);
+        return true;
+      }
+
+      if (isStart(input, key) && scrollTop > 0) {
+        if (activeEntry.scrollTo) {
+          activeEntry.scrollTo(0);
+        } else {
+          activeEntry.scrollBy(-scrollTop);
+        }
+        return true;
+      }
+
+      if (isEnd(input, key) && scrollTop < maxScroll) {
+        if (activeEntry.scrollTo) {
+          activeEntry.scrollTo(maxScroll);
+        } else {
+          activeEntry.scrollBy(maxScroll - scrollTop);
+        }
+        return true;
+      }
+
+      return false;
+    },
+    { priority: KeypressPriority.Normal },
+  );
+
+  const handleWheel = useCallback(
+    (direction, event) => {
+      let multiplier = 1;
+      const now = Date.now();
+      const momentum = scrollMomentumRef.current;
+      const isSameDirection = momentum.lastDirection === direction;
+
+      if (now - momentum.lastTime < 50 && isSameDirection) {
+        momentum.count += 1;
+        multiplier = Math.min(3, 1 + Math.max(0, momentum.count - 5) * 0.1);
+      } else {
+        momentum.count = 0;
+      }
+
+      momentum.lastTime = now;
+      momentum.lastDirection = direction;
+
+      const delta = (direction === 'up' ? -1 : 1) * multiplier;
+      const candidates = findScrollableCandidates(event, entriesRef.current);
+      const focusedEntry = getFocusedEntry();
+      const orderedCandidates = candidates.length > 0
+        ? candidates
+        : focusedEntry
+          ? [focusedEntry]
+          : [];
+
+      for (const candidate of orderedCandidates) {
+        const { scrollTop, scrollHeight, innerHeight } = candidate.getScrollState();
+        const maxScroll = Math.max(0, scrollHeight - innerHeight);
+
+        if (maxScroll === 0) {
+          continue;
+        }
+
+        let trueScroll = trueScrollRef.current.get(candidate.id);
+        if (!trueScroll || trueScroll.expectedScrollTop !== scrollTop) {
+          trueScroll = {
+            floatValue: scrollTop,
+            expectedScrollTop: scrollTop,
+          };
+        }
+
+        const canScrollUp = trueScroll.floatValue > SCROLL_STATIC_FRICTION;
+        const canScrollDown =
+          trueScroll.floatValue < maxScroll - SCROLL_STATIC_FRICTION;
+
+        if (
+          (direction === 'up' && !canScrollUp) ||
+          (direction === 'down' && !canScrollDown)
+        ) {
+          continue;
+        }
+
+        trueScrollRef.current.set(candidate.id, {
+          floatValue: getClampedScrollTop(
+            trueScroll.floatValue + delta,
+            scrollHeight,
+            innerHeight,
+          ),
+          expectedScrollTop: trueScroll.expectedScrollTop,
+        });
+        pendingFlushRef.current.add(candidate.id);
+        scheduleFlush();
+        return true;
+      }
+
+      return false;
+    },
+    [getFocusedEntry, scheduleFlush],
+  );
 
   useMouse((event) => {
-    if (event.name !== 'scroll-up' && event.name !== 'scroll-down') {
+    if (event.name === 'scroll-up') {
+      handleWheel('up', event);
       return;
     }
 
-    const candidates = findScrollableCandidates(event, entriesRef.current);
-    const candidate =
-      candidates[0] ??
-      entriesRef.current.find((entry) => entry.hasFocus());
-
-    if (!candidate) {
-      return;
-    }
-
-    const { scrollTop, scrollHeight, innerHeight } = candidate.getScrollState();
-    const maxScroll = Math.max(0, scrollHeight - innerHeight);
-
-    if (maxScroll === 0) {
-      return;
-    }
-
-    if (event.name === 'scroll-up' && scrollTop > 0) {
-      candidate.scrollBy(-1);
-    }
-
-    if (event.name === 'scroll-down' && scrollTop < maxScroll) {
-      candidate.scrollBy(1);
+    if (event.name === 'scroll-down') {
+      handleWheel('down', event);
     }
   });
 
@@ -202,9 +301,8 @@ export function ScrollProvider({ children }) {
     () => ({
       register,
       unregister,
-      hasFocusedScrollable: () => Boolean(getFocusedEntry()),
     }),
-    [getFocusedEntry, register, unregister],
+    [register, unregister],
   );
 
   return (
@@ -214,25 +312,48 @@ export function ScrollProvider({ children }) {
   );
 }
 
-let nextId = 0;
-
 export function useScrollable(entry, isActive = true) {
   const context = useContext(ScrollContext);
-  const [id] = useState(() => `scrollable-${nextId++}`);
+  const idRef = useRef(null);
+  const entryRef = useRef(entry);
 
-  useEffect(() => {
+  entryRef.current = entry;
+
+  if (idRef.current === null) {
+    idRef.current =
+      `scrollable-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  const stableEntry = useMemo(
+    () => ({
+      id: idRef.current,
+      get ref() {
+        return entryRef.current.ref;
+      },
+      getScrollState(...args) {
+        return entryRef.current.getScrollState(...args);
+      },
+      scrollBy(...args) {
+        return entryRef.current.scrollBy(...args);
+      },
+      scrollTo(...args) {
+        return entryRef.current.scrollTo?.(...args);
+      },
+      hasFocus() {
+        return entryRef.current.hasFocus();
+      },
+    }),
+    [],
+  );
+
+  useLayoutEffect(() => {
     if (!context || !isActive) {
       return;
     }
 
-    context.register({ ...entry, id });
+    context.register(stableEntry);
     return () => {
-      context.unregister(id);
+      context.unregister(stableEntry.id);
     };
-  }, [context, entry, id, isActive]);
-}
-
-export function useHasFocusedScrollable() {
-  const context = useContext(ScrollContext);
-  return context?.hasFocusedScrollable?.() ?? false;
+  }, [context, isActive, stableEntry]);
 }

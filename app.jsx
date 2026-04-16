@@ -43,9 +43,10 @@ const LOG_LINES = Array.from(
 );
 
 const CODE = `function App() { return <Text>Hello</Text>; }`;
-const VIEWPORT_MODE = //"inline";
+const VIEWPORT_MODE =
   process.env.TUI_VIEWPORT_MODE === "inline" ? "inline" : "alternate";
 const MANAGE_TERMINAL = process.env.TUI_MANAGE_TERMINAL !== "0";
+const SHOW_DEBUG = process.env.TUI_DEBUG === "1";
 
 const ART = `
  ██████╗ ███████╗███╗   ███╗ ██████╗
@@ -207,8 +208,6 @@ function App({ viewportMode = VIEWPORT_MODE }) {
               items={LOG_LINES}
               height={logHeight}
               isFocused={isFocused}
-              borderStyle="round"
-              borderColor={isFocused ? "cyan" : "blue"}
             >
               {(line, i) => <Text key={i}>{line}</Text>}
             </ScrollView>
@@ -244,8 +243,8 @@ function App({ viewportMode = VIEWPORT_MODE }) {
           Terminal wrapper: {MANAGE_TERMINAL ? "custom" : "plain Ink"}
         </Text>
         <SizeDebug />
-        <MouseDebug />
-        <RawInputDebug />
+        {SHOW_DEBUG && <MouseDebug />}
+        {SHOW_DEBUG && <RawInputDebug />}
       </Box>
     </ResponsiveLayout>
   );
