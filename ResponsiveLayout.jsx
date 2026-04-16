@@ -1,22 +1,33 @@
 import React, {
   createContext,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useCallback,
 } from 'react';
 import { Box, Text, measureElement, useInput } from 'ink';
 import { useTerminalSize } from './useTerminalSize.js';
+import { ScrollProvider } from './ScrollProvider.jsx';
+import { MouseProvider } from './useMouse.js';
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 // Share dimensions with any descendant without prop-drilling.
 
-const TerminalSizeContext = createContext({ columns: 80, rows: 24 });
+const TerminalSizeContext = createContext({
+  columns: 80,
+  rows: 24,
+  viewport: null,
+  requestLayoutMeasure: () => {},
+});
 
 export function useSize() {
   return useContext(TerminalSizeContext);
+}
+
+export function useInvalidateLayout() {
+  return useContext(TerminalSizeContext).requestLayoutMeasure;
 }
 
 // ─── Provider + Root Box ──────────────────────────────────────────────────────
@@ -27,28 +38,24 @@ export function ResponsiveLayout({ children }) {
   const contentRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
-  const contentHeightRef = useRef(0);
+  const [layoutVersion, setLayoutVersion] = useState(0);
 
-  useEffect(() => {
+  const requestLayoutMeasure = useCallback(() => {
+    setLayoutVersion(current => current + 1);
+  }, []);
+
+  useLayoutEffect(() => {
     if (!contentRef.current) return;
 
-    const updateContentHeight = () => {
-      if (!contentRef.current) return;
-
-      const nextHeight = measureElement(contentRef.current).height;
-      if (nextHeight !== contentHeightRef.current) {
-        contentHeightRef.current = nextHeight;
-        setContentHeight(nextHeight);
+    const nextHeight = measureElement(contentRef.current).height;
+    setContentHeight(current => {
+      if (current === nextHeight) {
+        return current;
       }
-    };
 
-    updateContentHeight();
-
-    const timer = setInterval(updateContentHeight, 50);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [children, size.columns]);
+      return nextHeight;
+    });
+  }, [children, size.columns, layoutVersion]);
 
   const maxScrollTop = Math.max(0, contentHeight - size.rows);
   const pageSize = Math.max(1, size.rows - 2);
@@ -61,6 +68,10 @@ export function ResponsiveLayout({ children }) {
   }, [scrollTop, maxScrollTop]);
 
   useInput((_, key) => {
+    if (key.ctrl) {
+      return;
+    }
+
     if (key.upArrow) {
       setScrollTop(current => Math.max(0, current - lineStep));
     }
@@ -96,19 +107,32 @@ export function ResponsiveLayout({ children }) {
     [scrollTop, maxScrollTop, contentHeight, pageSize],
   );
 
+  const contextValue = useMemo(
+    () => ({
+      ...size,
+      viewport,
+      requestLayoutMeasure,
+    }),
+    [size, viewport, requestLayoutMeasure],
+  );
+
   return (
-    <TerminalSizeContext.Provider value={{ ...size, viewport }}>
-      <Box width={size.columns} height={size.rows} flexDirection="column" overflow="hidden">
-        <Box
-          ref={contentRef}
-          width={size.columns}
-          flexDirection="column"
-          flexShrink={0}
-          marginTop={-scrollTop}
-        >
-          {children}
-        </Box>
-      </Box>
+    <TerminalSizeContext.Provider value={contextValue}>
+      <MouseProvider>
+        <ScrollProvider>
+          <Box width={size.columns} height={size.rows} flexDirection="column" overflow="hidden">
+            <Box
+              ref={contentRef}
+              width={size.columns}
+              flexDirection="column"
+              flexShrink={0}
+              marginTop={-scrollTop}
+            >
+              {children}
+            </Box>
+          </Box>
+        </ScrollProvider>
+      </MouseProvider>
     </TerminalSizeContext.Provider>
   );
 }

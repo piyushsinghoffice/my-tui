@@ -78,6 +78,10 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   enterAltScreen();
   clearScreen();
 
+  if (process.stdin.isTTY && typeof process.stdin.setEncoding === 'function') {
+    process.stdin.setEncoding('utf8');
+  }
+
   // Wrap App so debounceMs reaches useTerminalSize without prop-drilling
   // through user code. The wrapper is transparent — it renders App directly.
   function Root() {
@@ -86,6 +90,9 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   Root.displayName = 'TUIRoot';
 
   instance = render(React.createElement(Root), {
+    stdin: process.stdin,
+    stdout: process.stdout,
+    stderr: process.stderr,
     exitOnCtrlC: false,
   });
 

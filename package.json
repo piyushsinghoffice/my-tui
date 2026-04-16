@@ -17,6 +17,8 @@
     "Grid.jsx",
     "CodeBlock.jsx",
     "ScrollView.jsx",
+    "ScrollProvider.jsx",
+    "useMouse.js",
     "patches/"
   ],
   "scripts": {
