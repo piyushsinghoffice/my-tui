@@ -43,17 +43,25 @@ function leaveAltScreen() {
  * @param {object}  [options]
  * @param {number}  [options.debounceMs=150] - Passed to useTerminalSize via
  *   a wrapper so every useSize() consumer uses the same delay.
+ * @param {"alternate"|"inline"} [options.viewportMode="alternate"] - Choose
+ *   whether to render in the alternate buffer or the primary terminal buffer.
  */
-export function startTUI(App, { debounceMs = 150 } = {}) {
+export function startTUI(
+  App,
+  { debounceMs = 150, viewportMode = 'alternate' } = {},
+) {
   let instance;
   let cleanedUp = false;
   let shuttingDown = false;
+  const useAlternateViewport = viewportMode !== 'inline';
 
   function cleanup() {
     if (cleanedUp) return;
     cleanedUp = true;
 
-    leaveAltScreen();
+    if (useAlternateViewport) {
+      leaveAltScreen();
+    }
     process.off('exit', cleanup);
     process.off('SIGINT', handleSignalExit);
     process.off('SIGTERM', handleSignalExit);
@@ -75,8 +83,10 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   process.on('SIGINT', handleSignalExit);
   process.on('SIGTERM', handleSignalExit);
 
-  enterAltScreen();
-  clearScreen();
+  if (useAlternateViewport) {
+    enterAltScreen();
+    clearScreen();
+  }
 
   if (process.stdin.isTTY && typeof process.stdin.setEncoding === 'function') {
     process.stdin.setEncoding('utf8');
@@ -85,7 +95,7 @@ export function startTUI(App, { debounceMs = 150 } = {}) {
   // Wrap App so debounceMs reaches useTerminalSize without prop-drilling
   // through user code. The wrapper is transparent — it renders App directly.
   function Root() {
-    return React.createElement(App);
+    return React.createElement(App, { viewportMode });
   }
   Root.displayName = 'TUIRoot';
 

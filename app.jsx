@@ -35,6 +35,8 @@ const LOG_LINES = Array.from(
 );
 
 const CODE = `function App() { return <Text>Hello</Text>; }`;
+const VIEWPORT_MODE =
+  process.env.TUI_VIEWPORT_MODE === "inline" ? "inline" : "alternate";
 
 const ART = `
  ██████╗ ███████╗███╗   ███╗ ██████╗
@@ -91,7 +93,7 @@ function MouseDebug() {
   return <Text dimColor>Mouse: {lastEvent}</Text>;
 }
 
-function App() {
+function App({ viewportMode = VIEWPORT_MODE }) {
   const { exit } = useApp();
   const { rows } = useSize();
   const focusManager = useFocusManager();
@@ -115,7 +117,7 @@ function App() {
   });
 
   return (
-    <ResponsiveLayout>
+    <ResponsiveLayout viewportMode={viewportMode}>
       <Header title="Focus-based TUI (Ink correct)" />
 
       <Box flexDirection="column" paddingX={1} gap={1}>
@@ -208,6 +210,7 @@ function App() {
         <Text dimColor>
           Tab switch · Ctrl+N/P/S/T interact inside active box · Q quit
         </Text>
+        <Text dimColor>Viewport: {viewportMode}</Text>
         <SizeDebug />
         <MouseDebug />
       </Box>
@@ -215,4 +218,4 @@ function App() {
   );
 }
 
-startTUI(App);
+startTUI(App, { viewportMode: VIEWPORT_MODE });

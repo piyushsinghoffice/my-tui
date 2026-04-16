@@ -33,12 +33,16 @@ export function useInvalidateLayout() {
 // ─── Provider + Root Box ──────────────────────────────────────────────────────
 // Wrap your entire app in this. It owns the single source of truth for size.
 
-export function ResponsiveLayout({ children }) {
+export function ResponsiveLayout({
+  children,
+  viewportMode = 'alternate',
+}) {
   const size = useTerminalSize();
   const contentRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const [layoutVersion, setLayoutVersion] = useState(0);
+  const usesInlineViewport = viewportMode === 'inline';
 
   const requestLayoutMeasure = useCallback(() => {
     setLayoutVersion(current => current + 1);
@@ -57,7 +61,9 @@ export function ResponsiveLayout({ children }) {
     });
   }, [children, size.columns, layoutVersion]);
 
-  const maxScrollTop = Math.max(0, contentHeight - size.rows);
+  const maxScrollTop = usesInlineViewport
+    ? 0
+    : Math.max(0, contentHeight - size.rows);
   const pageSize = Math.max(1, size.rows - 2);
   const lineStep = 1;
 
@@ -68,7 +74,7 @@ export function ResponsiveLayout({ children }) {
   }, [scrollTop, maxScrollTop]);
 
   useInput((_, key) => {
-    if (key.ctrl) {
+    if (usesInlineViewport || key.ctrl) {
       return;
     }
 
@@ -103,8 +109,9 @@ export function ResponsiveLayout({ children }) {
       maxScrollTop,
       contentHeight,
       pageSize,
+      mode: viewportMode,
     }),
-    [scrollTop, maxScrollTop, contentHeight, pageSize],
+    [scrollTop, maxScrollTop, contentHeight, pageSize, viewportMode],
   );
 
   const contextValue = useMemo(
@@ -120,13 +127,18 @@ export function ResponsiveLayout({ children }) {
     <TerminalSizeContext.Provider value={contextValue}>
       <MouseProvider>
         <ScrollProvider>
-          <Box width={size.columns} height={size.rows} flexDirection="column" overflow="hidden">
+          <Box
+            width={size.columns}
+            height={usesInlineViewport ? undefined : size.rows}
+            flexDirection="column"
+            overflow={usesInlineViewport ? undefined : 'hidden'}
+          >
             <Box
               ref={contentRef}
               width={size.columns}
               flexDirection="column"
               flexShrink={0}
-              marginTop={-scrollTop}
+              marginTop={usesInlineViewport ? 0 : -scrollTop}
             >
               {children}
             </Box>
