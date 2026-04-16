@@ -9,11 +9,11 @@ const OPTIONS = [
   { label: 'Cherry', value: 'cherry' },
 ];
 
-// ANSI escape sequences for arrow keys
-const DOWN  = '\u001B[B';
-const UP    = '\u001B[A';
-const ENTER = '\r';
-const SPACE = ' ';
+// Ctrl+letter key sequences emitted in raw mode.
+const CTRL_N = '\u000E';
+const CTRL_P = '\u0010';
+const CTRL_S = '\u0013';
+const CTRL_T = '\u0014';
 
 // stdin.write() fires a Node event-emitter event, so React's state update
 // lands on the next tick. Wait for it before asserting on lastFrame().
@@ -41,28 +41,28 @@ describe('Select', () => {
 
   it('moves highlight down on arrow down', async () => {
     const { lastFrame, stdin } = render(<Select options={OPTIONS} />);
-    stdin.write(DOWN);
+    stdin.write(CTRL_N);
     await tick();
     expect(lastFrame()).toContain('› Banana');
   });
 
   it('moves highlight up on arrow up', async () => {
     const { lastFrame, stdin } = render(<Select options={OPTIONS} initialIndex={1} />);
-    stdin.write(UP);
+    stdin.write(CTRL_P);
     await tick();
     expect(lastFrame()).toContain('› Apple');
   });
 
   it('does not go above the first option', async () => {
     const { lastFrame, stdin } = render(<Select options={OPTIONS} />);
-    stdin.write(UP);
+    stdin.write(CTRL_P);
     await tick();
     expect(lastFrame()).toContain('› Apple');
   });
 
   it('does not go below the last option', async () => {
     const { lastFrame, stdin } = render(<Select options={OPTIONS} initialIndex={2} />);
-    stdin.write(DOWN);
+    stdin.write(CTRL_N);
     await tick();
     expect(lastFrame()).toContain('› Cherry');
   });
@@ -70,9 +70,9 @@ describe('Select', () => {
   it('calls onSelect with the highlighted option on Enter', async () => {
     const onSelect = vi.fn();
     const { stdin } = render(<Select options={OPTIONS} onSelect={onSelect} />);
-    stdin.write(DOWN);
+    stdin.write(CTRL_N);
     await tick();
-    stdin.write(ENTER);
+    stdin.write(CTRL_S);
     await tick();
     expect(onSelect).toHaveBeenCalledWith({ label: 'Banana', value: 'banana' });
   });
@@ -82,9 +82,9 @@ describe('Select', () => {
     const { lastFrame, stdin } = render(
       <Select options={OPTIONS} onSelect={onSelect} isFocused={false} />,
     );
-    stdin.write(DOWN);
+    stdin.write(CTRL_N);
     await tick();
-    stdin.write(ENTER);
+    stdin.write(CTRL_S);
     await tick();
     expect(lastFrame()).toContain('› Apple');
     expect(onSelect).not.toHaveBeenCalled();
@@ -111,7 +111,7 @@ describe('MultiSelect', () => {
 
   it('toggles an option on space', async () => {
     const { lastFrame, stdin } = render(<MultiSelect options={OPTIONS} />);
-    stdin.write(SPACE);
+    stdin.write(CTRL_T);
     await tick();
     expect(lastFrame()).toContain('● Apple');
   });
@@ -120,14 +120,14 @@ describe('MultiSelect', () => {
     const { lastFrame, stdin } = render(
       <MultiSelect options={OPTIONS} initialSelected={['apple']} />,
     );
-    stdin.write(SPACE);
+    stdin.write(CTRL_T);
     await tick();
     expect(lastFrame()).toContain('○ Apple');
   });
 
   it('navigates with arrow keys', async () => {
     const { lastFrame, stdin } = render(<MultiSelect options={OPTIONS} />);
-    stdin.write(DOWN);
+    stdin.write(CTRL_N);
     await tick();
     expect(lastFrame()).toContain('› ○ Banana');
   });
@@ -141,7 +141,7 @@ describe('MultiSelect', () => {
         initialSelected={['apple', 'cherry']}
       />,
     );
-    stdin.write(ENTER);
+    stdin.write(CTRL_S);
     await tick();
     expect(onSubmit).toHaveBeenCalledWith([
       { label: 'Apple',  value: 'apple'  },
@@ -152,7 +152,7 @@ describe('MultiSelect', () => {
   it('calls onSubmit with empty array when nothing selected', async () => {
     const onSubmit = vi.fn();
     const { stdin } = render(<MultiSelect options={OPTIONS} onSubmit={onSubmit} />);
-    stdin.write(ENTER);
+    stdin.write(CTRL_S);
     await tick();
     expect(onSubmit).toHaveBeenCalledWith([]);
   });
@@ -162,9 +162,9 @@ describe('MultiSelect', () => {
     const { lastFrame, stdin } = render(
       <MultiSelect options={OPTIONS} onSubmit={onSubmit} isFocused={false} />,
     );
-    stdin.write(SPACE);
+    stdin.write(CTRL_T);
     await tick();
-    stdin.write(ENTER);
+    stdin.write(CTRL_S);
     await tick();
     expect(lastFrame()).toContain('○ Apple');
     expect(onSubmit).not.toHaveBeenCalled();

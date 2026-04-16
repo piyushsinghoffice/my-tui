@@ -16,6 +16,10 @@
     "Banner.jsx",
     "Grid.jsx",
     "CodeBlock.jsx",
+    "ScrollView.jsx",
+    "ScrollProvider.jsx",
+    "KeypressProvider.jsx",
+    "useMouse.js",
     "patches/"
   ],
   "scripts": {
@@ -41,7 +45,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^6.0.1",
     "@vitest/ui": "^4.1.4",
-    "ink": "^6.8.0",
+    "ink": "npm:@jrichman/ink@6.6.9",
     "ink-testing-library": "^4.0.0",
     "patch-package": "^8.0.1",
     "react": "^19.2.5",

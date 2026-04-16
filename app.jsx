@@ -1,19 +1,52 @@
 #!/usr/bin/env node
-import React, { useState } from "react";
-import { Box, Text, useInput, useApp } from "ink";
+import React, { useMemo, useState } from "react";
+import {
+  Box,
+  Text,
+  useInput,
+  useApp,
+  useFocus,
+  useFocusManager,
+  useStdin,
+} from "ink";
 import {
   ResponsiveLayout,
   Header,
-  TwoColumnLayout,
   useSize,
+  useMouse,
   Select,
   MultiSelect,
   Banner,
   Grid,
   GridItem,
   CodeBlock,
+  ScrollView,
   startTUI,
 } from "./index.js";
+
+// ─── Data ─────────────────────────────────────────────
+
+const FRUITS = [
+  { label: "Apple", value: "apple" },
+  { label: "Banana", value: "banana" },
+  { label: "Cherry", value: "cherry" },
+  { label: "Durian", value: "durian" },
+  { label: "Elderberry", value: "elderberry" },
+];
+
+const LOG_LINES = Array.from(
+  { length: 50 },
+  (_, i) =>
+    `[${String(i + 1).padStart(2, "0")}] INFO  ${"·".repeat(
+      ((i * 3) % 28) + 4,
+    )}`,
+);
+
+const CODE = `function App() { return <Text>Hello</Text>; }`;
+const VIEWPORT_MODE =
+  process.env.TUI_VIEWPORT_MODE === "inline" ? "inline" : "alternate";
+const MANAGE_TERMINAL = process.env.TUI_MANAGE_TERMINAL !== "0";
+const SHOW_DEBUG = process.env.TUI_DEBUG === "1";
 
 const ART = `
  ██████╗ ███████╗███╗   ███╗ ██████╗
@@ -24,172 +57,200 @@ const ART = `
  ╚═════╝ ╚══════╝╚═╝     ╚═╝ ╚═════╝
 `;
 
-const FRUITS = [
-  { label: "Apple", value: "apple" },
-  { label: "Banana", value: "banana" },
-  { label: "Cherry", value: "cherry" },
-  { label: "Durian", value: "durian" },
-  { label: "Elderberry", value: "elderberry" },
-];
+// ─── Focusable Wrapper ─────────────────────────────────
 
-function Sidebar() {
-  const [selected, setSelected] = useState(null);
+function FocusableBox({ id, title, color, autoFocus = false, children }) {
+  const { isFocused } = useFocus({ id, autoFocus });
 
   return (
     <Box
       flexDirection="column"
       borderStyle="round"
-      borderColor="yellow"
+      borderColor={isFocused ? "cyan" : color}
       paddingX={1}
-      flexGrow={1}
     >
-      <Text bold color="yellow">
-        Pick one fruit
+      <Text bold color={color}>
+        {title} {isFocused ? "(active)" : ""}
       </Text>
-      <Box marginTop={1}>
-        <Select options={FRUITS} onSelect={(option) => setSelected(option)} />
-      </Box>
-      {selected && (
-        <Box marginTop={1}>
-          <Text color="green">✔ {selected.label}</Text>
-        </Box>
-      )}
+
+      {children(isFocused)}
     </Box>
   );
 }
 
-function MainContent() {
-  const [submitted, setSubmitted] = useState(null);
-
-  return (
-    <Box
-      flexDirection="column"
-      borderStyle="round"
-      borderColor="green"
-      paddingX={1}
-      flexGrow={1}
-    >
-      <Text bold color="green">
-        Pick multiple fruits
-      </Text>
-      <Box marginTop={1} flexDirection="column">
-        {submitted === null ? (
-          <MultiSelect options={FRUITS} onSubmit={setSubmitted} />
-        ) : submitted.length === 0 ? (
-          <>
-            <Text dimColor>Nothing selected.</Text>
-            <Box marginTop={1}>
-              <Text dimColor>Press R to try again</Text>
-            </Box>
-          </>
-        ) : (
-          <>
-            <Text color="green">✔ Selected:</Text>
-            {submitted.map((o) => (
-              <Text key={o.value} color="green">
-                {" "}
-                · {o.label}
-              </Text>
-            ))}
-            <Box marginTop={1}>
-              <Text dimColor>Press R to try again</Text>
-            </Box>
-          </>
-        )}
-      </Box>
-    </Box>
-  );
-}
+// ─── Footer Debug ─────────────────────────────────────
 
 function SizeDebug() {
   const { columns, rows } = useSize();
   return (
     <Text dimColor>
-      Terminal: {columns}×{rows}
+      {columns}×{rows}
     </Text>
   );
 }
 
-function App() {
+// ─── App ─────────────────────────────────────────────
+
+function MouseDebug() {
+  const [lastEvent, setLastEvent] = useState("no mouse events yet");
+
+  useMouse((event) => {
+    setLastEvent(
+      `${event.name} row=${event.row} col=${event.col} button=${event.button} ctrl=${event.ctrl} shift=${event.shift} meta=${event.meta}`,
+    );
+  });
+
+  return <Text dimColor>Mouse: {lastEvent}</Text>;
+}
+
+function RawInputDebug() {
+  const { stdin } = useStdin();
+  const [lastChunk, setLastChunk] = useState("no stdin data yet");
+
+  React.useEffect(() => {
+    const handleData = (chunk) => {
+      const asString =
+        typeof chunk === "string" ? chunk : chunk.toString("utf8");
+      setLastChunk(JSON.stringify(asString));
+    };
+
+    stdin.on("data", handleData);
+    return () => {
+      stdin.removeListener("data", handleData);
+    };
+  }, [stdin]);
+
+  return <Text dimColor>Raw: {lastChunk}</Text>;
+}
+
+function App({ viewportMode = VIEWPORT_MODE }) {
   const { exit } = useApp();
-  const [resetKey, setResetKey] = useState(0);
+  const { rows } = useSize();
+  const focusManager = useFocusManager();
+  const [selectedFruit, setSelectedFruit] = useState(null);
+  const [selectedFruits, setSelectedFruits] = useState([]);
+  const logHeight = useMemo(() => Math.max(6, Math.min(12, rows - 18)), [rows]);
+
   useInput((input, key) => {
-    if (input === "q" || (key.ctrl && input === "c")) exit();
-    if (input === "r") setResetKey((k) => k + 1);
+    if (input === "q" || (key.ctrl && input === "c")) {
+      exit();
+    }
+
+    // ✅ Proper Tab navigation
+    if (key.tab) {
+      focusManager.focusNext();
+    }
+
+    if (key.shift && key.tab) {
+      focusManager.focusPrevious();
+    }
   });
 
   return (
-    <ResponsiveLayout>
-      <Header title="@piyush333/ink-responsive — component demo" />
-      <Box>
-        <Banner
-          art={ART}
-          align="left"
-          color="cyan"
-          borderStyle="round"
-          borderColor="cyan"
-        />
-        <Banner
-          art={ART}
-          align="center"
-          color="yellow"
-          borderStyle="round"
-          borderColor="yellow"
-        />
-        <Banner
-          art={ART}
-          align="right"
-          color="magenta"
-          borderStyle="round"
-          borderColor="magenta"
-        />
-      </Box>
+    <ResponsiveLayout viewportMode={viewportMode}>
+      <Header title="Focus-based TUI (Ink correct)" />
 
-      <Box flexGrow={1} marginY={1} flexDirection="column">
-        {/* Grid demo: 3 equal columns, row 2 spans all 3 */}
-        <Grid columns={3} gap={1}>
-          <GridItem><Sidebar key={resetKey} /></GridItem>
-          <GridItem><MainContent key={resetKey} /></GridItem>
+      <Box flexDirection="column" paddingX={1} gap={1}>
+        {/* ─── Grid ───────────────────────────── */}
+        <Grid columns={2} gap={2}>
           <GridItem>
-            <Box flexDirection="column" borderStyle="round" borderColor="cyan" paddingX={1} flexGrow={1}>
-              <Text bold color="cyan">Info</Text>
-              <Text dimColor>colSpan demo below ↓</Text>
-            </Box>
+            <FocusableBox
+              id="select"
+              title="Pick one"
+              color="yellow"
+              autoFocus={true}
+            >
+              {(isFocused) => (
+                <Box flexDirection="column">
+                  <Select
+                    options={FRUITS}
+                    isFocused={isFocused}
+                    onSelect={setSelectedFruit}
+                  />
+                  <Box marginTop={1}>
+                    <Text dimColor>
+                      {selectedFruit
+                        ? `Selected: ${selectedFruit.label}`
+                        : "Ctrl+N/P move, Ctrl+S selects"}
+                    </Text>
+                  </Box>
+                </Box>
+              )}
+            </FocusableBox>
           </GridItem>
-          <GridItem colSpan={3}>
-            <Box borderStyle="single" borderColor="white" paddingX={1} width="100%">
-              <Text dimColor>This cell spans all 3 columns  ·  colSpan=3</Text>
-            </Box>
+
+          <GridItem>
+            <FocusableBox id="multi" title="Pick many" color="green">
+              {(isFocused) => (
+                <Box flexDirection="column">
+                  <MultiSelect
+                    options={FRUITS}
+                    isFocused={isFocused}
+                    onSubmit={setSelectedFruits}
+                  />
+                  <Box marginTop={1}>
+                    <Text dimColor>
+                      {selectedFruits.length > 0
+                        ? `Submitted: ${selectedFruits.map((item) => item.label).join(", ")}`
+                        : "Ctrl+N/P move, Ctrl+T toggles, Ctrl+S submits"}
+                    </Text>
+                  </Box>
+                </Box>
+              )}
+            </FocusableBox>
           </GridItem>
         </Grid>
+
+        {/* ─── ScrollView ─────────────────────── */}
+        <FocusableBox id="scroll" title="Logs" color="blue">
+          {(isFocused) => (
+            <ScrollView
+              items={LOG_LINES}
+              height={logHeight}
+              isFocused={isFocused}
+            >
+              {(line, i) => <Text key={i}>{line}</Text>}
+            </ScrollView>
+          )}
+        </FocusableBox>
+
+        {/* ─── Code ─────────────────────────── */}
+        <FocusableBox id="code" title="Code" color="magenta">
+          {() => <CodeBlock title="example.jsx" lang="jsx" code={CODE} />}
+        </FocusableBox>
+
+        {/* ─── Banner ───────────────────────── */}
+        <FocusableBox id="banner" title="Banner" color="cyan">
+          {() => (
+            <Banner
+              art={ART}
+              align="right"
+              color="cyan"
+              borderStyle="round"
+              borderColor="cyan"
+            />
+          )}
+        </FocusableBox>
       </Box>
 
-      <Box marginBottom={1}>
-        <CodeBlock
-          title="example.js"
-          lang="javascript"
-          code={`
-            import { startTUI, ResponsiveLayout, CodeBlock } from '@piyush333/ink-responsive';
-
-            function App() {
-              return (
-                <ResponsiveLayout>
-                  <CodeBlock title="hello.js" lang="javascript" code={src} />
-                </ResponsiveLayout>
-              );
-            }
-
-            startTUI(App);
-          `}
-        />
-      </Box>
-
-      <Box borderStyle="single" paddingX={1} justifyContent="space-between">
-        <Text dimColor>Q quit · R reset</Text>
+      {/* ─── Footer ───────────────────────────── */}
+      <Box borderStyle="single" paddingX={1} flexDirection="column">
+        <Text dimColor>
+          Tab switch · Ctrl+N/P/S/T interact inside active box · Q quit
+        </Text>
+        <Text dimColor>Viewport: {viewportMode}</Text>
+        <Text dimColor>
+          Terminal wrapper: {MANAGE_TERMINAL ? "custom" : "plain Ink"}
+        </Text>
         <SizeDebug />
+        {SHOW_DEBUG && <MouseDebug />}
+        {SHOW_DEBUG && <RawInputDebug />}
       </Box>
     </ResponsiveLayout>
   );
 }
 
-startTUI(App);
+startTUI(App, {
+  viewportMode: VIEWPORT_MODE,
+  manageTerminal: MANAGE_TERMINAL,
+});

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Text } from 'ink';
 import { createHighlighter } from 'shiki';
+import { useInvalidateLayout } from './ResponsiveLayout.jsx';
 
 // ─── Singleton highlighter ────────────────────────────────────────────────────
 // Creating a Shiki highlighter loads TextMate grammars — expensive.
@@ -64,6 +65,7 @@ export function CodeBlock({
 }) {
   const [lines, setLines]   = useState(null);
   const [error, setError]   = useState(null);
+  const invalidateLayout = useInvalidateLayout();
 
   // Strip common leading indentation so template-literal code looks clean
   const normalised = (() => {
@@ -96,6 +98,10 @@ export function CodeBlock({
       .catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [normalised, lang, theme]);
+
+  useEffect(() => {
+    invalidateLayout();
+  }, [invalidateLayout, lines, error, title, showLineNumbers]);
 
   if (error) {
     return (
