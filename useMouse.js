@@ -6,13 +6,11 @@ import React, {
   useMemo,
   useRef,
 } from 'react';
-import { useStdin, useStdout } from 'ink';
+import { useStdin } from 'ink';
 
 const ESC = '\u001B';
 const SGR_EVENT_PREFIX = `${ESC}[<`;
 const X11_EVENT_PREFIX = `${ESC}[M`;
-const ENABLE_MOUSE = '\x1b[?1002h\x1b[?1006h';
-const DISABLE_MOUSE = '\x1b[?1006l\x1b[?1002l';
 const MAX_MOUSE_BUFFER_SIZE = 4096;
 
 const MouseContext = createContext(null);
@@ -197,17 +195,8 @@ function isIncompleteMouseSequence(buffer) {
   return true;
 }
 
-function writeMouseMode(stdout, sequence) {
-  if (process.env.NODE_ENV === 'test') {
-    return;
-  }
-
-  stdout.write(sequence);
-}
-
 export function MouseProvider({ children, mouseEventsEnabled = true }) {
-  const { stdin, setRawMode } = useStdin();
-  const { stdout } = useStdout();
+  const { stdin } = useStdin();
   const subscribers = useRef(new Set());
 
   const subscribe = useCallback((handler) => {
@@ -222,17 +211,6 @@ export function MouseProvider({ children, mouseEventsEnabled = true }) {
     if (!mouseEventsEnabled) {
       return;
     }
-
-    const wasRaw = stdin.isRaw;
-    if (wasRaw === false) {
-      setRawMode(true);
-    }
-
-    if (typeof process.stdin.setEncoding === 'function') {
-      process.stdin.setEncoding('utf8');
-    }
-
-    writeMouseMode(stdout, ENABLE_MOUSE);
 
     let mouseBuffer = '';
 
@@ -272,12 +250,8 @@ export function MouseProvider({ children, mouseEventsEnabled = true }) {
 
     return () => {
       stdin.removeListener('data', handleData);
-      writeMouseMode(stdout, DISABLE_MOUSE);
-      if (wasRaw === false) {
-        setRawMode(false);
-      }
     };
-  }, [mouseEventsEnabled, setRawMode, stdin, stdout]);
+  }, [mouseEventsEnabled, stdin]);
 
   const contextValue = useMemo(
     () => ({ subscribe, unsubscribe }),

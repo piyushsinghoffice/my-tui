@@ -2,6 +2,9 @@ import React from 'react';
 import { render } from 'ink';
 import { execSync } from 'child_process';
 
+const ENABLE_MOUSE = '\x1b[?1002h\x1b[?1006h';
+const DISABLE_MOUSE = '\x1b[?1006l\x1b[?1002l';
+
 function clearScreen() {
   if (process.platform === 'win32') {
     try { execSync('cls', { stdio: 'inherit' }); } catch {
@@ -20,6 +23,14 @@ function enterAltScreen() {
 function leaveAltScreen() {
   process.stdout.write('\x1b[?7h');    // re-enable line wrap
   process.stdout.write('\x1b[?1049l'); // leave alternate screen buffer
+}
+
+function enableMouseEvents() {
+  process.stdout.write(ENABLE_MOUSE);
+}
+
+function disableMouseEvents() {
+  process.stdout.write(DISABLE_MOUSE);
 }
 
 /**
@@ -48,7 +59,11 @@ function leaveAltScreen() {
  */
 export function startTUI(
   App,
-  { debounceMs = 150, viewportMode = 'alternate' } = {},
+  {
+    debounceMs = 150,
+    viewportMode = 'alternate',
+    manageTerminal = true,
+  } = {},
 ) {
   let instance;
   let cleanedUp = false;
@@ -59,7 +74,10 @@ export function startTUI(
     if (cleanedUp) return;
     cleanedUp = true;
 
-    if (useAlternateViewport) {
+    if (manageTerminal) {
+      disableMouseEvents();
+    }
+    if (manageTerminal && useAlternateViewport) {
       leaveAltScreen();
     }
     process.off('exit', cleanup);
@@ -83,9 +101,13 @@ export function startTUI(
   process.on('SIGINT', handleSignalExit);
   process.on('SIGTERM', handleSignalExit);
 
-  if (useAlternateViewport) {
+  if (manageTerminal && useAlternateViewport) {
     enterAltScreen();
     clearScreen();
+  }
+
+  if (manageTerminal) {
+    enableMouseEvents();
   }
 
   if (process.stdin.isTTY && typeof process.stdin.setEncoding === 'function') {

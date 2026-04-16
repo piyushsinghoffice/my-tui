@@ -68,27 +68,27 @@ function findScrollableCandidates(mouseEvent, entries) {
 }
 
 function isMoveUp(input, key) {
-  return (key.ctrl && key.upArrow) || (key.ctrl && input === 'p');
+  return key.upArrow || (key.ctrl && input === 'p');
 }
 
 function isMoveDown(input, key) {
-  return (key.ctrl && key.downArrow) || (key.ctrl && input === 'n');
+  return key.downArrow || (key.ctrl && input === 'n');
 }
 
 function isPageUp(input, key) {
-  return (key.ctrl && key.pageUp) || (key.ctrl && input === 'b');
+  return key.pageUp || (key.ctrl && input === 'b');
 }
 
 function isPageDown(input, key) {
-  return (key.ctrl && key.pageDown) || (key.ctrl && input === 'f');
+  return key.pageDown || (key.ctrl && input === 'f');
 }
 
 function isStart(input, key) {
-  return (key.ctrl && key.home) || (key.ctrl && input === 'a');
+  return key.home || (key.ctrl && input === 'a');
 }
 
 function isEnd(input, key) {
-  return (key.ctrl && key.end) || (key.ctrl && input === 'e');
+  return key.end || (key.ctrl && input === 'e');
 }
 
 export function ScrollProvider({ children }) {
@@ -112,8 +112,13 @@ export function ScrollProvider({ children }) {
     });
   }, []);
 
+  const getFocusedEntry = useCallback(
+    () => entriesRef.current.find((entry) => entry.hasFocus()),
+    [],
+  );
+
   useInput((input, key) => {
-    const activeEntry = entriesRef.current.find((entry) => entry.hasFocus());
+    const activeEntry = getFocusedEntry();
     if (!activeEntry) {
       return;
     }
@@ -194,8 +199,12 @@ export function ScrollProvider({ children }) {
   });
 
   const contextValue = useMemo(
-    () => ({ register, unregister }),
-    [register, unregister],
+    () => ({
+      register,
+      unregister,
+      hasFocusedScrollable: () => Boolean(getFocusedEntry()),
+    }),
+    [getFocusedEntry, register, unregister],
   );
 
   return (
@@ -221,4 +230,9 @@ export function useScrollable(entry, isActive = true) {
       context.unregister(id);
     };
   }, [context, entry, id, isActive]);
+}
+
+export function useHasFocusedScrollable() {
+  const context = useContext(ScrollContext);
+  return context?.hasFocusedScrollable?.() ?? false;
 }

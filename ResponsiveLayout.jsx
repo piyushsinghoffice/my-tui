@@ -1,19 +1,16 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useCallback,
 } from 'react';
 import { Box, Text, measureElement, useInput } from 'ink';
 import { useTerminalSize } from './useTerminalSize.js';
-import { ScrollProvider } from './ScrollProvider.jsx';
+import { ScrollProvider, useHasFocusedScrollable } from './ScrollProvider.jsx';
 import { MouseProvider } from './useMouse.js';
-
-// ─── Context ──────────────────────────────────────────────────────────────────
-// Share dimensions with any descendant without prop-drilling.
 
 const TerminalSizeContext = createContext({
   columns: 80,
@@ -30,36 +27,58 @@ export function useInvalidateLayout() {
   return useContext(TerminalSizeContext).requestLayoutMeasure;
 }
 
-// ─── Provider + Root Box ──────────────────────────────────────────────────────
-// Wrap your entire app in this. It owns the single source of truth for size.
-
 export function ResponsiveLayout({
   children,
   viewportMode = 'alternate',
 }) {
   const size = useTerminalSize();
+  const [layoutVersion, setLayoutVersion] = useState(0);
+
+  const requestLayoutMeasure = useCallback(() => {
+    setLayoutVersion((current) => current + 1);
+  }, []);
+
+  const contextValue = useMemo(
+    () => ({
+      ...size,
+      viewport: null,
+      requestLayoutMeasure,
+    }),
+    [requestLayoutMeasure, size],
+  );
+
+  return (
+    <TerminalSizeContext.Provider value={contextValue}>
+      <MouseProvider>
+        <ScrollProvider>
+          <LayoutViewport
+            size={size}
+            viewportMode={viewportMode}
+            layoutVersion={layoutVersion}
+          >
+            {children}
+          </LayoutViewport>
+        </ScrollProvider>
+      </MouseProvider>
+    </TerminalSizeContext.Provider>
+  );
+}
+
+function LayoutViewport({ children, size, viewportMode, layoutVersion }) {
   const contentRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
-  const [layoutVersion, setLayoutVersion] = useState(0);
   const usesInlineViewport = viewportMode === 'inline';
-
-  const requestLayoutMeasure = useCallback(() => {
-    setLayoutVersion(current => current + 1);
-  }, []);
+  const hasFocusedScrollable = useHasFocusedScrollable();
 
   useLayoutEffect(() => {
-    if (!contentRef.current) return;
+    if (!contentRef.current) {
+      return;
+    }
 
     const nextHeight = measureElement(contentRef.current).height;
-    setContentHeight(current => {
-      if (current === nextHeight) {
-        return current;
-      }
-
-      return nextHeight;
-    });
-  }, [children, size.columns, layoutVersion]);
+    setContentHeight((current) => (current === nextHeight ? current : nextHeight));
+  }, [children, layoutVersion, size.columns]);
 
   const maxScrollTop = usesInlineViewport
     ? 0
@@ -71,27 +90,27 @@ export function ResponsiveLayout({
     if (scrollTop > maxScrollTop) {
       setScrollTop(maxScrollTop);
     }
-  }, [scrollTop, maxScrollTop]);
+  }, [maxScrollTop, scrollTop]);
 
   useInput((_, key) => {
-    if (usesInlineViewport || key.ctrl) {
+    if (usesInlineViewport || key.ctrl || hasFocusedScrollable) {
       return;
     }
 
     if (key.upArrow) {
-      setScrollTop(current => Math.max(0, current - lineStep));
+      setScrollTop((current) => Math.max(0, current - lineStep));
     }
 
     if (key.downArrow) {
-      setScrollTop(current => Math.min(maxScrollTop, current + lineStep));
+      setScrollTop((current) => Math.min(maxScrollTop, current + lineStep));
     }
 
     if (key.pageDown) {
-      setScrollTop(current => Math.min(maxScrollTop, current + pageSize));
+      setScrollTop((current) => Math.min(maxScrollTop, current + pageSize));
     }
 
     if (key.pageUp) {
-      setScrollTop(current => Math.max(0, current - pageSize));
+      setScrollTop((current) => Math.max(0, current - pageSize));
     }
 
     if (key.home) {
@@ -103,62 +122,31 @@ export function ResponsiveLayout({
     }
   });
 
-  const viewport = useMemo(
-    () => ({
-      scrollTop,
-      maxScrollTop,
-      contentHeight,
-      pageSize,
-      mode: viewportMode,
-    }),
-    [scrollTop, maxScrollTop, contentHeight, pageSize, viewportMode],
-  );
-
-  const contextValue = useMemo(
-    () => ({
-      ...size,
-      viewport,
-      requestLayoutMeasure,
-    }),
-    [size, viewport, requestLayoutMeasure],
-  );
-
   return (
-    <TerminalSizeContext.Provider value={contextValue}>
-      <MouseProvider>
-        <ScrollProvider>
-          <Box
-            width={size.columns}
-            height={usesInlineViewport ? undefined : size.rows}
-            flexDirection="column"
-            overflow={usesInlineViewport ? undefined : 'hidden'}
-          >
-            <Box
-              ref={contentRef}
-              width={size.columns}
-              flexDirection="column"
-              flexShrink={0}
-              marginTop={usesInlineViewport ? 0 : -scrollTop}
-            >
-              {children}
-            </Box>
-          </Box>
-        </ScrollProvider>
-      </MouseProvider>
-    </TerminalSizeContext.Provider>
+    <Box
+      width={size.columns}
+      height={usesInlineViewport ? undefined : size.rows}
+      flexDirection="column"
+      overflow={usesInlineViewport ? undefined : 'hidden'}
+    >
+      <Box
+        ref={contentRef}
+        width={size.columns}
+        flexDirection="column"
+        flexShrink={0}
+        marginTop={usesInlineViewport ? 0 : -scrollTop}
+      >
+        {children}
+      </Box>
+    </Box>
   );
 }
 
-// ─── Example: Responsive Header ───────────────────────────────────────────────
-// Truncates title if the terminal is too narrow.
-
 export function Header({ title }) {
   const { columns } = useSize();
-
-  // Leave room for padding
   const maxTitleLen = columns - 4;
   const display = title.length > maxTitleLen
-    ? title.slice(0, maxTitleLen - 1) + '…'
+    ? title.slice(0, maxTitleLen - 1) + '...'
     : title;
 
   return (
@@ -168,16 +156,12 @@ export function Header({ title }) {
   );
 }
 
-// ─── Example: Responsive Two-Column Layout ────────────────────────────────────
-// Switches to single column when the terminal is too narrow.
-
-const COLUMN_BREAK = 80; // px below which we go single-column
+const COLUMN_BREAK = 80;
 
 export function TwoColumnLayout({ left, right }) {
   const { columns } = useSize();
 
   if (columns < COLUMN_BREAK) {
-    // Single column — stack vertically
     return (
       <Box flexDirection="column" width={columns}>
         <Box marginBottom={1}>{left}</Box>
@@ -196,10 +180,6 @@ export function TwoColumnLayout({ left, right }) {
     </Box>
   );
 }
-
-// ─── Example: Responsive Text Block ───────────────────────────────────────────
-// Ink's <Text wrap> handles word-wrap, but it needs to know its container width.
-// This component makes that explicit.
 
 export function ResponsiveText({ children, color }) {
   const { columns } = useSize();

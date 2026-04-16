@@ -1,6 +1,14 @@
 #!/usr/bin/env node
 import React, { useMemo, useState } from "react";
-import { Box, Text, useInput, useApp, useFocus, useFocusManager } from "ink";
+import {
+  Box,
+  Text,
+  useInput,
+  useApp,
+  useFocus,
+  useFocusManager,
+  useStdin,
+} from "ink";
 import {
   ResponsiveLayout,
   Header,
@@ -35,8 +43,9 @@ const LOG_LINES = Array.from(
 );
 
 const CODE = `function App() { return <Text>Hello</Text>; }`;
-const VIEWPORT_MODE =
+const VIEWPORT_MODE = //"inline";
   process.env.TUI_VIEWPORT_MODE === "inline" ? "inline" : "alternate";
+const MANAGE_TERMINAL = process.env.TUI_MANAGE_TERMINAL !== "0";
 
 const ART = `
  ██████╗ ███████╗███╗   ███╗ ██████╗
@@ -91,6 +100,26 @@ function MouseDebug() {
   });
 
   return <Text dimColor>Mouse: {lastEvent}</Text>;
+}
+
+function RawInputDebug() {
+  const { stdin } = useStdin();
+  const [lastChunk, setLastChunk] = useState("no stdin data yet");
+
+  React.useEffect(() => {
+    const handleData = (chunk) => {
+      const asString =
+        typeof chunk === "string" ? chunk : chunk.toString("utf8");
+      setLastChunk(JSON.stringify(asString));
+    };
+
+    stdin.on("data", handleData);
+    return () => {
+      stdin.removeListener("data", handleData);
+    };
+  }, [stdin]);
+
+  return <Text dimColor>Raw: {lastChunk}</Text>;
 }
 
 function App({ viewportMode = VIEWPORT_MODE }) {
@@ -211,11 +240,18 @@ function App({ viewportMode = VIEWPORT_MODE }) {
           Tab switch · Ctrl+N/P/S/T interact inside active box · Q quit
         </Text>
         <Text dimColor>Viewport: {viewportMode}</Text>
+        <Text dimColor>
+          Terminal wrapper: {MANAGE_TERMINAL ? "custom" : "plain Ink"}
+        </Text>
         <SizeDebug />
         <MouseDebug />
+        <RawInputDebug />
       </Box>
     </ResponsiveLayout>
   );
 }
 
-startTUI(App, { viewportMode: VIEWPORT_MODE });
+startTUI(App, {
+  viewportMode: VIEWPORT_MODE,
+  manageTerminal: MANAGE_TERMINAL,
+});
