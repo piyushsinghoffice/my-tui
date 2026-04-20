@@ -6,7 +6,6 @@ import {
   useInput,
   useApp,
   useFocus,
-  useFocusManager,
   useStdin,
 } from "ink";
 import {
@@ -22,6 +21,7 @@ import {
   CodeBlock,
   ScrollView,
   startTUI,
+  useScrollDebug,
 } from "./index.js";
 
 // ─── Data ─────────────────────────────────────────────
@@ -43,8 +43,8 @@ const LOG_LINES = Array.from(
 );
 
 const CODE = `function App() { return <Text>Hello</Text>; }`;
-const VIEWPORT_MODE = //"inline";
-  process.env.TUI_VIEWPORT_MODE === "inline" ? "inline" : "alternate";
+const VIEWPORT_MODE = "inline";
+// process.env.TUI_VIEWPORT_MODE === "inline" ? "inline" : "alternate";
 const MANAGE_TERMINAL = process.env.TUI_MANAGE_TERMINAL !== "0";
 
 const ART = `
@@ -102,6 +102,11 @@ function MouseDebug() {
   return <Text dimColor>Mouse: {lastEvent}</Text>;
 }
 
+function ScrollDebug() {
+  const msg = useScrollDebug();
+  return <Text dimColor>Scroll: {msg}</Text>;
+}
+
 function RawInputDebug() {
   const { stdin } = useStdin();
   const [lastChunk, setLastChunk] = useState("no stdin data yet");
@@ -125,7 +130,6 @@ function RawInputDebug() {
 function App({ viewportMode = VIEWPORT_MODE }) {
   const { exit } = useApp();
   const { rows } = useSize();
-  const focusManager = useFocusManager();
   const [selectedFruit, setSelectedFruit] = useState(null);
   const [selectedFruits, setSelectedFruits] = useState([]);
   const logHeight = useMemo(() => Math.max(6, Math.min(12, rows - 18)), [rows]);
@@ -134,24 +138,17 @@ function App({ viewportMode = VIEWPORT_MODE }) {
     if (input === "q" || (key.ctrl && input === "c")) {
       exit();
     }
-
-    // ✅ Proper Tab navigation
-    if (key.tab) {
-      focusManager.focusNext();
-    }
-
-    if (key.shift && key.tab) {
-      focusManager.focusPrevious();
-    }
+    // Tab/Shift+Tab are handled internally by Ink's App component.
+    // Calling focusManager here would double-advance focus on every Tab press.
   });
 
   return (
     <ResponsiveLayout viewportMode={viewportMode}>
       <Header title="Focus-based TUI (Ink correct)" />
 
-      <Box flexDirection="column" paddingX={1} gap={1}>
+      <Box flexDirection="column" paddingX={0} gap={1}>
         {/* ─── Grid ───────────────────────────── */}
-        <Grid columns={2} gap={2}>
+        <Grid columns={2} gap={1}>
           <GridItem>
             <FocusableBox
               id="select"
@@ -245,6 +242,7 @@ function App({ viewportMode = VIEWPORT_MODE }) {
         </Text>
         <SizeDebug />
         <MouseDebug />
+        <ScrollDebug />
         <RawInputDebug />
       </Box>
     </ResponsiveLayout>

@@ -1,32 +1,33 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Box, Text } from 'ink';
+import { Box, Text, useInput } from 'ink';
 import { useScrollable } from './ScrollProvider.jsx';
+import { useKeypress } from './KeypressProvider.jsx';
+
+// Key matchers — same bindings as Gemini (bare arrows + Emacs-style ctrl keys)
+const isScrollUp   = (input, key) => key.upArrow   || (key.ctrl && input === 'p');
+const isScrollDown = (input, key) => key.downArrow || (key.ctrl && input === 'n');
+const isPageUp     = (input, key) => key.pageUp    || (key.ctrl && input === 'b');
+const isPageDown   = (input, key) => key.pageDown  || (key.ctrl && input === 'f');
+const isScrollTop  = (input, key) => key.home      || (key.ctrl && input === 'a');
+const isScrollEnd  = (input, key) => key.end       || (key.ctrl && input === 'e');
 
 /**
  * Scrollable panel that renders a windowed slice of an items array.
  *
- * Since the app runs in the alternate screen buffer (no terminal scrollback),
- * this component provides keyboard-driven scrolling for long content like logs,
- * output traces, or code.
+ * Keyboard events are handled via KeypressProvider at Normal priority.
+ * A key is consumed (returns true) only when there is room to scroll in
+ * that direction — at the edge the event bubbles to the next handler
+ * (e.g. the root LayoutViewport at Low priority).
  *
- * Uses refs for offset and maxOffset so the useInput handler always reads
- * current values without re-subscribing on every render (same pattern as
- * Select.jsx — Ink's useInput re-subscribes when inputHandler changes reference,
- * which causes a timing gap after resizes).
+ * Mouse-wheel routing is handled by ScrollProvider hit-testing.
  *
- * @param {any[]}                              items        - Full data array.
- * @param {number}                             height       - Number of visible rows.
- * @param {(item: any, index: number) => ReactNode} children - Render prop; receives
- *   the item and its absolute index in the full items array.
- * @param {boolean} [isFocused=true]           - When false, keyboard input is suspended.
- * @param {boolean} [showScrollbar=true]       - Show position indicator on the right.
- * @param {string}  [borderStyle]              - Optional Ink border style.
- * @param {string}  [borderColor]              - Border color.
- *
- * @example
- * <ScrollView items={logLines} height={10}>
- *   {(line, i) => <Text key={i}>{line}</Text>}
- * </ScrollView>
+ * @param {any[]}    items        - Full data array.
+ * @param {number}   height       - Number of visible rows.
+ * @param {Function} children     - Render prop: (item, absoluteIndex) => ReactNode.
+ * @param {boolean}  [isFocused]  - Suspends keyboard input when false.
+ * @param {boolean}  [showScrollbar] - Show position indicator on the right.
+ * @param {string}   [borderStyle]  - Optional Ink border style.
+ * @param {string}   [borderColor]  - Border color.
  */
 export function ScrollView({
   items = [],
@@ -40,15 +41,16 @@ export function ScrollView({
   const [offset, setOffset] = useState(0);
   const containerRef = useRef(null);
 
-  const offsetRef   = useRef(0);
+  // Refs let keyboard/mouse handlers always read the latest values without
+  // needing to re-subscribe on every render.
+  const offsetRef    = useRef(0);
   const maxOffsetRef = useRef(0);
   maxOffsetRef.current = Math.max(0, items.length - height);
 
   const setNextOffset = useCallback((next) => {
-    const max = maxOffsetRef.current;
-    const cur = offsetRef.current;
+    const max     = maxOffsetRef.current;
+    const cur     = offsetRef.current;
     const clamped = Math.max(0, Math.min(max, next));
-
     if (clamped !== cur) {
       offsetRef.current = clamped;
       setOffset(clamped);
@@ -64,11 +66,12 @@ export function ScrollView({
   }, [setNextOffset]);
 
   const getScrollState = useCallback(() => ({
-    scrollTop: offsetRef.current,
+    scrollTop:    offsetRef.current,
     scrollHeight: items.length,
-    innerHeight: height,
+    innerHeight:  height,
   }), [height, items.length]);
 
+  // Register with ScrollProvider for mouse-wheel hit-testing.
   const scrollableEntry = useMemo(() => ({
     ref: containerRef,
     getScrollState,
@@ -79,10 +82,46 @@ export function ScrollView({
 
   useScrollable(scrollableEntry, true);
 
+  // Tracks the offset BEFORE each keypress so useKeypress (which fires after
+  // useInput in the EventEmitter dispatch order) can check the pre-scroll state
+  // and correctly decide whether to consume the event.
+  const preScrollOffsetRef = useRef(0);
+
+  // Primary keyboard handler: uses Ink's useInput directly (same pattern as
+  // Select.jsx) so scrolling works regardless of KeypressProvider timing.
+  useInput((input, key) => {
+    const cur = offsetRef.current;
+    const max = maxOffsetRef.current;
+    preScrollOffsetRef.current = cur; // capture before scrolling
+
+    if (isScrollUp(input, key) && cur > 0)          scrollBy(-1);
+    else if (isScrollDown(input, key) && cur < max)  scrollBy(1);
+    else if (isPageUp(input, key) && cur > 0)        scrollBy(-height);
+    else if (isPageDown(input, key) && cur < max)    scrollBy(height);
+    else if (isScrollTop(input, key) && cur > 0)     scrollTo(0);
+    else if (isScrollEnd(input, key) && cur < max)   scrollTo(max);
+  }, { isActive: isFocused });
+
+  // Priority-queue consumer: fires after useInput (via KeypressProvider broadcast).
+  // Returns true only when the scroll key was actionable (pre-scroll state),
+  // so the event is consumed and the root LayoutViewport doesn't double-scroll
+  // in alternate viewport mode. Does NOT call scrollBy — that's done above.
+  useKeypress((input, key) => {
+    const cur = preScrollOffsetRef.current; // pre-scroll offset
+    const max = maxOffsetRef.current;
+
+    if (isScrollUp(input, key) && cur > 0)          return true;
+    if (isScrollDown(input, key) && cur < max)       return true;
+    if (isPageUp(input, key) && cur > 0)             return true;
+    if (isPageDown(input, key) && cur < max)         return true;
+    if (isScrollTop(input, key) && cur > 0)          return true;
+    if (isScrollEnd(input, key) && cur < max)        return true;
+  }, { isActive: isFocused });
+
   const maxOffset = maxOffsetRef.current;
   const visible   = items.slice(offset, offset + height);
 
-  // ── Scrollbar ────────────────────────────────────────────────────────────
+  // ── Scrollbar ─────────────────────────────────────────────────────────────
   const scrollbar = showScrollbar && items.length > height ? (() => {
     const trackH   = height;
     const thumbH   = Math.max(1, Math.round((height / items.length) * trackH));
@@ -97,16 +136,13 @@ export function ScrollView({
 
   const inner = (
     <Box flexDirection="row">
-      {/* Content column */}
       <Box flexDirection="column" flexGrow={1} height={height} overflow="hidden">
         {visible.map((item, i) => children(item, offset + i))}
-        {/* Pad empty rows so the box doesn't collapse */}
-        {visible.length < height && Array.from({ length: height - visible.length }, (_, i) => (
-          <Text key={`pad-${i}`}> </Text>
-        ))}
+        {visible.length < height &&
+          Array.from({ length: height - visible.length }, (_, i) => (
+            <Text key={`pad-${i}`}> </Text>
+          ))}
       </Box>
-
-      {/* Scrollbar column */}
       {scrollbar && (
         <Box flexDirection="column" marginLeft={1}>
           {scrollbar}

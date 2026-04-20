@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'ink-testing-library';
 import { Text } from 'ink';
 import { ScrollProvider } from './ScrollProvider.jsx';
+import { KeypressProvider } from './KeypressProvider.jsx';
 import { ScrollView } from './ScrollView.jsx';
 
 const CTRL_N = '\u000E';
@@ -16,11 +17,13 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function TestScrollView() {
   return (
-    <ScrollProvider>
-      <ScrollView items={ITEMS} height={3} isFocused={true}>
-        {(line, index) => <Text key={index}>{line}</Text>}
-      </ScrollView>
-    </ScrollProvider>
+    <KeypressProvider>
+      <ScrollProvider>
+        <ScrollView items={ITEMS} height={3} isFocused={true}>
+          {(line, index) => <Text key={index}>{line}</Text>}
+        </ScrollView>
+      </ScrollProvider>
+    </KeypressProvider>
   );
 }
 

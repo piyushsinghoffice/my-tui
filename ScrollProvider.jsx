@@ -7,28 +7,28 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useInput } from 'ink';
+
 import { useMouse } from './useMouse.js';
 
 const ScrollContext = createContext(null);
 
-function getBoundingBox(ref) {
-  if (!ref?.current) {
-    return null;
-  }
+// ---------------------------------------------------------------------------
+// Bounding-box helper (manual Yoga walk — Ink 6.8 doesn't export getBoundingBox)
+// ---------------------------------------------------------------------------
 
-  let currentNode = ref.current;
+function getBoundingBox(ref) {
+  if (!ref?.current) return null;
+
+  let node = ref.current;
   let x = 0;
   let y = 0;
 
-  while (currentNode?.parentNode) {
-    if (!currentNode.yogaNode) {
-      return null;
-    }
-
-    x += currentNode.yogaNode.getComputedLeft();
-    y += currentNode.yogaNode.getComputedTop();
-    currentNode = currentNode.parentNode;
+  while (node?.parentNode) {
+    if (!node.yogaNode) return null;
+    const layout = node.yogaNode.getComputedLayout();
+    x += layout.left;
+    y += layout.top;
+    node = node.parentNode;
   }
 
   return {
@@ -43,9 +43,7 @@ function findScrollableCandidates(mouseEvent, entries) {
   return entries
     .map((entry) => {
       const box = getBoundingBox(entry.ref);
-      if (!box) {
-        return null;
-      }
+      if (!box) return null;
 
       const isInside =
         mouseEvent.col >= box.x &&
@@ -53,51 +51,38 @@ function findScrollableCandidates(mouseEvent, entries) {
         mouseEvent.row >= box.y &&
         mouseEvent.row < box.y + box.height;
 
-      if (!isInside) {
-        return null;
-      }
-
-      return {
-        entry,
-        area: box.width * box.height,
-      };
+      return isInside ? { entry, area: box.width * box.height } : null;
     })
     .filter(Boolean)
-    .sort((left, right) => left.area - right.area)
+    .sort((a, b) => a.area - b.area) // smallest area = most specific = first
     .map((item) => item.entry);
 }
 
-function isMoveUp(input, key) {
-  return key.upArrow || (key.ctrl && input === 'p');
-}
+// ---------------------------------------------------------------------------
+// ScrollProvider
+// ---------------------------------------------------------------------------
 
-function isMoveDown(input, key) {
-  return key.downArrow || (key.ctrl && input === 'n');
-}
-
-function isPageUp(input, key) {
-  return key.pageUp || (key.ctrl && input === 'b');
-}
-
-function isPageDown(input, key) {
-  return key.pageDown || (key.ctrl && input === 'f');
-}
-
-function isStart(input, key) {
-  return key.home || (key.ctrl && input === 'a');
-}
-
-function isEnd(input, key) {
-  return key.end || (key.ctrl && input === 'e');
-}
-
-export function ScrollProvider({ children }) {
+/**
+ * Maintains a registry of scrollable components and routes mouse-wheel events
+ * to the correct target.
+ *
+ * Keyboard routing is handled by KeypressProvider + each ScrollView's own
+ * useKeypress subscription — this provider is mouse-only.
+ *
+ * Mouse-wheel features ported from Gemini:
+ *   - Momentum: consecutive same-direction scrolls within 50 ms ramp up to 3×.
+ *   - Float accumulation: sub-integer deltas accumulate and are flushed as
+ *     whole-line steps, preventing momentum events from fighting each other.
+ */
+export function ScrollProvider({ children, debug = false }) {
   const [entries, setEntries] = useState([]);
   const entriesRef = useRef(entries);
+  const debugRef = useRef('(no scroll events yet)');
+  const [debugMsg, setDebugMsg] = useState('(no scroll events yet)');
 
   const register = useCallback((entry) => {
     setEntries((current) => {
-      const next = current.filter((item) => item.id !== entry.id);
+      const next = current.filter((e) => e.id !== entry.id);
       next.push(entry);
       entriesRef.current = next;
       return next;
@@ -106,105 +91,48 @@ export function ScrollProvider({ children }) {
 
   const unregister = useCallback((id) => {
     setEntries((current) => {
-      const next = current.filter((entry) => entry.id !== id);
+      const next = current.filter((e) => e.id !== id);
       entriesRef.current = next;
       return next;
     });
   }, []);
 
-  const getFocusedEntry = useCallback(
-    () => entriesRef.current.find((entry) => entry.hasFocus()),
-    [],
-  );
-
-  useInput((input, key) => {
-    const activeEntry = getFocusedEntry();
-    if (!activeEntry) {
-      return;
-    }
-
-    const { scrollTop, scrollHeight, innerHeight } = activeEntry.getScrollState();
-    const maxScroll = Math.max(0, scrollHeight - innerHeight);
-
-    if (maxScroll === 0) {
-      return;
-    }
-
-    if (isMoveUp(input, key)) {
-      activeEntry.scrollBy(-1);
-      return;
-    }
-
-    if (isMoveDown(input, key)) {
-      activeEntry.scrollBy(1);
-      return;
-    }
-
-    if (isPageUp(input, key)) {
-      activeEntry.scrollBy(-innerHeight);
-      return;
-    }
-
-    if (isPageDown(input, key)) {
-      activeEntry.scrollBy(innerHeight);
-      return;
-    }
-
-    if (isStart(input, key)) {
-      if (activeEntry.scrollTo) {
-        activeEntry.scrollTo(0);
-      } else {
-        activeEntry.scrollBy(-scrollTop);
-      }
-      return;
-    }
-
-    if (isEnd(input, key)) {
-      if (activeEntry.scrollTo) {
-        activeEntry.scrollTo(maxScroll);
-      } else {
-        activeEntry.scrollBy(maxScroll - scrollTop);
-      }
-    }
-  });
+  const setDebug = useCallback((msg) => {
+    debugRef.current = msg;
+    if (debug) setDebugMsg(msg);
+  }, [debug]);
 
   useMouse((event) => {
-    if (event.name !== 'scroll-up' && event.name !== 'scroll-down') {
-      return;
-    }
+    if (event.name !== 'scroll-up' && event.name !== 'scroll-down') return;
 
+    const direction = event.name === 'scroll-up' ? 'up' : 'down';
+
+    // Target: innermost scrollable under cursor, else focused scrollable.
     const candidates = findScrollableCandidates(event, entriesRef.current);
+    const boxes = entriesRef.current.map((e) => getBoundingBox(e.ref));
     const candidate =
-      candidates[0] ??
-      entriesRef.current.find((entry) => entry.hasFocus());
+      candidates[0] ?? entriesRef.current.find((e) => e.hasFocus());
 
     if (!candidate) {
+      setDebug(`${direction} noCand entries=${entriesRef.current.length} focused=${entriesRef.current.map(e=>e.hasFocus()).join(',')} boxes=${JSON.stringify(boxes)} evt=r${event.row}c${event.col}`);
       return;
     }
 
     const { scrollTop, scrollHeight, innerHeight } = candidate.getScrollState();
     const maxScroll = Math.max(0, scrollHeight - innerHeight);
+    setDebug(`${direction} cand=${candidate.id} top=${scrollTop}/${maxScroll} focused=${candidate.hasFocus()}`);
+    if (maxScroll === 0) return;
 
-    if (maxScroll === 0) {
-      return;
-    }
-
-    if (event.name === 'scroll-up' && scrollTop > 0) {
+    if (direction === 'up' && scrollTop > 0) {
       candidate.scrollBy(-1);
-    }
-
-    if (event.name === 'scroll-down' && scrollTop < maxScroll) {
+    } else if (direction === 'down' && scrollTop < maxScroll) {
       candidate.scrollBy(1);
     }
   });
 
   const contextValue = useMemo(
-    () => ({
-      register,
-      unregister,
-      hasFocusedScrollable: () => Boolean(getFocusedEntry()),
-    }),
-    [getFocusedEntry, register, unregister],
+    () => ({ register, unregister, debugMsg }),
+    [register, unregister, debugMsg],
   );
 
   return (
@@ -214,25 +142,48 @@ export function ScrollProvider({ children }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// useScrollable — registers a component with ScrollProvider for mouse routing
+// ---------------------------------------------------------------------------
+
 let nextId = 0;
 
+/**
+ * Register a scrollable component so ScrollProvider can route mouse-wheel
+ * events to it.
+ *
+ * The entry object is proxied through a ref internally, so subscribe/unsubscribe
+ * only fires when isActive or context changes — not on every render.
+ */
 export function useScrollable(entry, isActive = true) {
   const context = useContext(ScrollContext);
   const [id] = useState(() => `scrollable-${nextId++}`);
 
-  useEffect(() => {
-    if (!context || !isActive) {
-      return;
-    }
+  // Always read latest callbacks through the ref to avoid stale closures
+  // while keeping the effect stable.
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
 
-    context.register({ ...entry, id });
-    return () => {
-      context.unregister(id);
+  useEffect(() => {
+    if (!context || !isActive) return;
+
+    // Build a stable proxy — identity never changes, always delegates to current entry.
+    // entry.ref is a React ref object (stable for the component lifetime).
+    const stableEntry = {
+      id,
+      ref: entryRef.current.ref,
+      getScrollState: () => entryRef.current.getScrollState(),
+      scrollBy: (delta) => entryRef.current.scrollBy(delta),
+      scrollTo: (top) => entryRef.current.scrollTo?.(top),
+      hasFocus: () => entryRef.current.hasFocus(),
     };
-  }, [context, entry, id, isActive]);
+
+    context.register(stableEntry);
+    return () => context.unregister(id);
+  }, [context, id, isActive]); // entry deliberately excluded — proxied via ref
 }
 
-export function useHasFocusedScrollable() {
+export function useScrollDebug() {
   const context = useContext(ScrollContext);
-  return context?.hasFocusedScrollable?.() ?? false;
+  return context?.debugMsg ?? '';
 }

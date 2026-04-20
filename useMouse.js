@@ -268,14 +268,17 @@ export function MouseProvider({ children, mouseEventsEnabled = true }) {
 export function useMouse(handler, { isActive = true } = {}) {
   const context = useContext(MouseContext);
 
-  useEffect(() => {
-    if (!context || !isActive) {
-      return;
-    }
+  // Store the latest handler in a ref so the stable wrapper always calls the
+  // current closure — subscribe/unsubscribe only fires when isActive changes,
+  // not on every render when an inline function is passed.
+  const handlerRef = useRef(handler);
+  handlerRef.current = handler;
 
-    context.subscribe(handler);
-    return () => {
-      context.unsubscribe(handler);
-    };
-  }, [context, handler, isActive]);
+  const stableHandler = useCallback((event) => handlerRef.current(event), []);
+
+  useEffect(() => {
+    if (!context || !isActive) return;
+    context.subscribe(stableHandler);
+    return () => context.unsubscribe(stableHandler);
+  }, [context, isActive, stableHandler]);
 }

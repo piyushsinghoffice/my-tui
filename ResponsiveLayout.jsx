@@ -7,10 +7,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Box, Text, measureElement, useInput } from 'ink';
+import { Box, Text, measureElement } from 'ink';
 import { useTerminalSize } from './useTerminalSize.js';
-import { ScrollProvider, useHasFocusedScrollable } from './ScrollProvider.jsx';
+import { ScrollProvider, useScrollDebug } from './ScrollProvider.jsx';
 import { MouseProvider } from './useMouse.js';
+import { KeypressProvider, useKeypress, KeypressPriority } from './KeypressProvider.jsx';
 
 const TerminalSizeContext = createContext({
   columns: 80,
@@ -49,17 +50,19 @@ export function ResponsiveLayout({
 
   return (
     <TerminalSizeContext.Provider value={contextValue}>
-      <MouseProvider>
-        <ScrollProvider>
-          <LayoutViewport
-            size={size}
-            viewportMode={viewportMode}
-            layoutVersion={layoutVersion}
-          >
-            {children}
-          </LayoutViewport>
-        </ScrollProvider>
-      </MouseProvider>
+      <KeypressProvider>
+        <MouseProvider>
+          <ScrollProvider debug={true}>
+            <LayoutViewport
+              size={size}
+              viewportMode={viewportMode}
+              layoutVersion={layoutVersion}
+            >
+              {children}
+            </LayoutViewport>
+          </ScrollProvider>
+        </MouseProvider>
+      </KeypressProvider>
     </TerminalSizeContext.Provider>
   );
 }
@@ -69,58 +72,45 @@ function LayoutViewport({ children, size, viewportMode, layoutVersion }) {
   const [scrollTop, setScrollTop] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const usesInlineViewport = viewportMode === 'inline';
-  const hasFocusedScrollable = useHasFocusedScrollable();
 
   useLayoutEffect(() => {
-    if (!contentRef.current) {
-      return;
-    }
-
+    if (usesInlineViewport || !contentRef.current) return;
     const nextHeight = measureElement(contentRef.current).height;
     setContentHeight((current) => (current === nextHeight ? current : nextHeight));
-  }, [children, layoutVersion, size.columns]);
+  }, [children, layoutVersion, size.columns, usesInlineViewport]);
 
   const maxScrollTop = usesInlineViewport
     ? 0
     : Math.max(0, contentHeight - size.rows);
   const pageSize = Math.max(1, size.rows - 2);
-  const lineStep = 1;
 
   useLayoutEffect(() => {
-    if (scrollTop > maxScrollTop) {
-      setScrollTop(maxScrollTop);
-    }
+    if (scrollTop > maxScrollTop) setScrollTop(maxScrollTop);
   }, [maxScrollTop, scrollTop]);
 
-  useInput((_, key) => {
-    if (usesInlineViewport || key.ctrl || hasFocusedScrollable) {
-      return;
-    }
+  // Stable refs so the keypress handler always reads current values without
+  // needing to re-subscribe on every render.
+  const scrollTopRef    = useRef(scrollTop);
+  const maxScrollTopRef = useRef(maxScrollTop);
+  scrollTopRef.current    = scrollTop;
+  maxScrollTopRef.current = maxScrollTop;
 
-    if (key.upArrow) {
-      setScrollTop((current) => Math.max(0, current - lineStep));
-    }
+  // Low priority: only fires when no higher-priority handler (e.g. a focused
+  // ScrollView) consumed the event. Ctrl keys are left alone — they belong to
+  // Select and other interactive components.
+  useKeypress((_input, key) => {
+    if (key.ctrl) return;
 
-    if (key.downArrow) {
-      setScrollTop((current) => Math.min(maxScrollTop, current + lineStep));
-    }
+    const cur = scrollTopRef.current;
+    const max = maxScrollTopRef.current;
 
-    if (key.pageDown) {
-      setScrollTop((current) => Math.min(maxScrollTop, current + pageSize));
-    }
-
-    if (key.pageUp) {
-      setScrollTop((current) => Math.max(0, current - pageSize));
-    }
-
-    if (key.home) {
-      setScrollTop(0);
-    }
-
-    if (key.end) {
-      setScrollTop(maxScrollTop);
-    }
-  });
+    if (key.upArrow && cur > 0)    { setScrollTop(Math.max(0, cur - 1));   return true; }
+    if (key.downArrow && cur < max) { setScrollTop(Math.min(max, cur + 1)); return true; }
+    if (key.pageUp && cur > 0)     { setScrollTop(Math.max(0, cur - pageSize));   return true; }
+    if (key.pageDown && cur < max) { setScrollTop(Math.min(max, cur + pageSize)); return true; }
+    if (key.home && cur > 0)       { setScrollTop(0);   return true; }
+    if (key.end && cur < max)      { setScrollTop(max); return true; }
+  }, { isActive: !usesInlineViewport, priority: KeypressPriority.Low });
 
   return (
     <Box

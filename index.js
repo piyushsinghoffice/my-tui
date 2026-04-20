@@ -14,5 +14,6 @@ export { Banner } from './Banner.jsx';
 export { Grid, GridItem } from './Grid.jsx';
 export { CodeBlock } from './CodeBlock.jsx';
 export { ScrollView } from './ScrollView.jsx';
-export { ScrollProvider, useScrollable } from './ScrollProvider.jsx';
+export { ScrollProvider, useScrollable, useScrollDebug } from './ScrollProvider.jsx';
 export { MouseProvider, useMouse } from './useMouse.js';
+export { KeypressProvider, useKeypress, KeypressPriority } from './KeypressProvider.jsx';
